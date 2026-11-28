@@ -10,6 +10,7 @@ import {
   Landmark,
   Package,
   Plus,
+  Printer,
   Receipt,
   RotateCcw,
   ShieldCheck,
@@ -21,11 +22,22 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import {
+  Bar,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { strings } from '../data/translations';
 import {
   computeDashboardExecutiveStats,
   computeDashboardTodayKpis,
   computeMonthlySummaryRich,
+  computeReceivablesAging,
 } from '../domain/analytics';
 import { computeUnifiedNetProfit, getExpenseBaseHalalas } from '../domain/accounting';
 import { fromHalalas, mulFxHalalas, toHalalas } from '../domain/halala';
@@ -67,6 +79,7 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
   const todayKpis = useMemo(() => computeDashboardTodayKpis(state), [state]);
   const richMonth = useMemo(() => computeMonthlySummaryRich(state), [state]);
   const execStats = useMemo(() => computeDashboardExecutiveStats(state), [state]);
+  const receivablesAging = useMemo(() => computeReceivablesAging(state), [state]);
 
   const allKpis = [
     { label: t.totalSales, value: metrics.totalSales, icon: TrendingUp, target: 'invoices' as RouteId },
@@ -172,15 +185,22 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
       if (!bucket) continue;
       bucket.expH += getExpenseBaseHalalas(exp);
     }
-    const rows = months.map((m) => ({
-      key: m.key,
-      label: m.label,
-      sales: Math.max(0, fromHalalas(m.salesH)),
-      expenses: Math.max(0, fromHalalas(m.expH)),
-    }));
+    const rows = months.map((m) => {
+      const salesBase = Math.max(0, fromHalalas(m.salesH));
+      const expBase = Math.max(0, fromHalalas(m.expH));
+      const salesDisp = Number(convertFromBaseCurrency(salesBase, dispCur, cur, state.settings.exchangeRates).toFixed(2));
+      const expDisp = Number(convertFromBaseCurrency(expBase, dispCur, cur, state.settings.exchangeRates).toFixed(2));
+      return {
+        key: m.key,
+        label: m.label,
+        sales: salesDisp,
+        expenses: expDisp,
+        net: Number((salesDisp - expDisp).toFixed(2)),
+      };
+    });
     const maxVal = Math.max(1, ...rows.map((r) => Math.max(r.sales, r.expenses)));
     return { rows, maxVal };
-  }, [state.invoices, state.expenses, isAr]);
+  }, [state.invoices, state.expenses, isAr, dispCur, cur, state.settings.exchangeRates]);
 
   const performanceInsights = useMemo(() => {
     const rev = metrics.revenueExVat;
@@ -479,7 +499,7 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
       {/* Quick Actions + Stock & Expiry Alerts Strip */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4 space-y-3">
-          <h3 className="text-xs font-extrabold text-slate-500 uppercase tracking-wider">
+          <h3 className="text-xs font-extrabold text-slate-500">
             {t.quickActions}
           </h3>
           <div className="flex flex-wrap gap-2">
@@ -651,53 +671,242 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
           </div>
         </div>
 
-        {/* 6-Month Sales vs Expenses Chart */}
-        <div className="lg:col-span-5 bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-5 flex flex-col justify-between gap-4">
-          <div className="flex items-center justify-between">
+        {/* 6-Month Sales vs Expenses Interactive Recharts Chart */}
+        <div className="lg:col-span-5 bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-5 flex flex-col justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm sm:text-base font-extrabold">{t.monthlyRevVsExp}</h3>
               <p className="text-xs text-slate-500">{t.last6Months}</p>
             </div>
             <div className="flex items-center gap-3 text-[11px] font-bold">
               <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#0A3D2C] dark:bg-emerald-500 inline-block" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#0A3D2C] dark:bg-emerald-500 inline-block" />
                 {t.revenueLabel}
               </span>
               <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#C9A227] inline-block" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#C9A227] inline-block" />
                 {t.expensesLabel}
               </span>
             </div>
           </div>
 
-          <div className="grid grid-cols-6 gap-2 items-end h-44 pt-4">
-            {chart6Months.rows.map((m) => {
-              const salesH = Math.max(4, Math.round((m.sales / chart6Months.maxVal) * 100));
-              const expH = Math.max(4, Math.round((m.expenses / chart6Months.maxVal) * 100));
-              return (
-                <div key={m.key} className="flex flex-col items-center gap-1.5 h-full justify-end">
-                  <div className="w-full flex items-end justify-center gap-1 h-32">
-                    <div
-                      title={`${t.revenueLabel}: ${fmtDisp(m.sales)}`}
-                      className="w-3 sm:w-4 rounded-t-md bg-[#0A3D2C] dark:bg-emerald-500 transition-all"
-                      style={{ height: `${salesH}%` }}
-                    />
-                    <div
-                      title={`${t.expensesLabel}: ${fmtDisp(m.expenses)}`}
-                      className="w-3 sm:w-4 rounded-t-md bg-[#C9A227] transition-all"
-                      style={{ height: `${expH}%` }}
-                    />
-                  </div>
-                  <span className="text-[10px] font-bold text-slate-500 truncate max-w-full">{m.label}</span>
-                </div>
-              );
-            })}
+          <div className="h-52 w-full" dir="ltr">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={chart6Months.rows} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 11, fill: '#64748B', fontWeight: 700 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  tick={{ fontSize: 10, fill: '#64748B', fontFamily: 'JetBrains Mono, monospace' }}
+                  axisLine={false}
+                  tickLine={false}
+                  width={48}
+                  tickFormatter={(v: number) =>
+                    v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : String(Math.round(v))
+                  }
+                />
+                <Tooltip
+                  cursor={{ fill: 'rgba(10,61,44,0.06)' }}
+                  content={({ active, payload }) => {
+                    if (!active || !payload || payload.length === 0) return null;
+                    const point = payload[0]?.payload as {
+                      label: string;
+                      sales: number;
+                      expenses: number;
+                      net: number;
+                    };
+                    if (!point) return null;
+                    return (
+                      <div
+                        dir={isAr ? 'rtl' : 'ltr'}
+                        className="rounded-2xl bg-white dark:bg-[#0D1613] border border-slate-200 dark:border-[#1F332B] shadow-xl p-3 text-xs space-y-1.5 min-w-[175px]"
+                      >
+                        <p className="font-extrabold border-b border-slate-100 dark:border-[#1F332B] pb-1">
+                          {point.label}
+                        </p>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-slate-500">{t.revenueLabel}</span>
+                          <span className="font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                            {formatCurrency(point.sales, dispCur, { isAr })}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-slate-500">{t.expensesLabel}</span>
+                          <span className="font-mono font-bold tabular-nums text-amber-700 dark:text-[#C9A227]">
+                            {formatCurrency(point.expenses, dispCur, { isAr })}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-100 dark:border-[#1F332B]">
+                          <span className="font-bold">{isAr ? 'الصافي' : 'Net'}</span>
+                          <span
+                            className={`font-mono font-extrabold tabular-nums ${
+                              point.net >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600'
+                            }`}
+                          >
+                            {point.net > 0 ? '+' : ''}
+                            {formatCurrency(point.net, dispCur, { isAr })}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  }}
+                />
+                <Bar
+                  dataKey="sales"
+                  name={t.revenueLabel}
+                  fill={state.settings.isDarkMode ? '#10B981' : '#0A3D2C'}
+                  radius={[5, 5, 0, 0]}
+                  barSize={14}
+                />
+                <Bar
+                  dataKey="expenses"
+                  name={t.expensesLabel}
+                  fill="#C9A227"
+                  radius={[5, 5, 0, 0]}
+                  barSize={14}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="net"
+                  stroke="#059669"
+                  strokeWidth={2}
+                  dot={{ r: 3, fill: '#059669' }}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
           </div>
 
           <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-100 dark:border-[#1F332B] font-mono tabular-nums">
             <span className="text-slate-500">{t.vat15}: {fmtDisp(metrics.vatOutput)}</span>
             <span className="text-[#0A3D2C] dark:text-[#C9A227] font-bold">{t.expenses}: {fmtDisp(metrics.totalExpenses)}</span>
           </div>
+        </div>
+      </div>
+
+      {/* Receivables Aging & Treasury Liquidity Breakdown */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-5 space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm sm:text-base font-extrabold">
+                {isAr ? 'أعمار ذمم العملاء والتحصيل' : 'Receivables Aging Breakdown'}
+              </h3>
+              <p className="text-xs text-slate-500 font-mono tabular-nums">
+                {receivablesAging.totalCount} {isAr ? 'فاتورة مفتوحة' : 'open invoices'} · {fmtDisp(receivablesAging.totalOutstanding)}
+              </p>
+            </div>
+            {hasPermission('invoices') && (
+              <button
+                type="button"
+                onClick={() => onNavigate('invoices')}
+                className="text-xs font-bold text-[#0A3D2C] dark:text-[#C9A227] hover:underline cursor-pointer"
+              >
+                {t.invoices}
+              </button>
+            )}
+          </div>
+          <div className="space-y-2.5">
+            {receivablesAging.buckets.map((b) => {
+              const pct =
+                receivablesAging.totalOutstanding > 0
+                  ? Math.round((b.amount / receivablesAging.totalOutstanding) * 100)
+                  : 0;
+              const label =
+                b.id === 'current'
+                  ? isAr ? 'غير مستحق بعد' : 'Current (Not Due)'
+                  : b.id === '1_30'
+                  ? isAr ? 'متأخر 1–30 يوم' : '1–30 Days Past Due'
+                  : b.id === '31_60'
+                  ? isAr ? 'متأخر 31–60 يوم' : '31–60 Days Past Due'
+                  : isAr ? 'متأخر +60 يوم' : '60+ Days Past Due';
+              const barColor =
+                b.id === 'current'
+                  ? 'bg-emerald-600'
+                  : b.id === '1_30'
+                  ? 'bg-[#C9A227]'
+                  : b.id === '31_60'
+                  ? 'bg-orange-500'
+                  : 'bg-rose-600';
+              return (
+                <div key={b.id} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <span className="font-bold text-slate-700 dark:text-slate-200">
+                      {label} <span className="text-slate-400 font-mono">({b.count})</span>
+                    </span>
+                    <span className="font-mono font-extrabold tabular-nums">
+                      {fmtDisp(b.amount)} <span className="text-[11px] text-slate-400">({pct}%)</span>
+                    </span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-[#0A120F] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${barColor} transition-all duration-300`}
+                      style={{ width: `${Math.max(b.amount > 0 ? 4 : 0, pct)}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-5 space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm sm:text-base font-extrabold">
+                {isAr ? 'توزيع السيولة في الصندوق والبنوك' : 'Treasury & Liquidity Mix'}
+              </h3>
+              <p className="text-xs text-slate-500 font-mono tabular-nums">
+                {state.banks.length} {isAr ? 'حساب مالي' : 'accounts'} · {fmtDisp(metrics.totalCashAndBanks)}
+              </p>
+            </div>
+            {hasPermission('banks') && (
+              <button
+                type="button"
+                onClick={() => onNavigate('banks')}
+                className="text-xs font-bold text-[#0A3D2C] dark:text-[#C9A227] hover:underline cursor-pointer"
+              >
+                {t.banks}
+              </button>
+            )}
+          </div>
+          {state.banks.length === 0 ? (
+            <p className="text-xs text-slate-500 py-8 text-center">{t.noData}</p>
+          ) : (
+            <div className="space-y-2.5">
+              {state.banks.slice(0, 5).map((b) => {
+                const totalPos = state.banks.reduce((s, x) => s + Math.max(0, x.balance), 0);
+                const pct = totalPos > 0 ? Math.round((Math.max(0, b.balance) / totalPos) * 100) : 0;
+                const isCash = b.accountType === 'cash' || b.id === 'cash';
+                return (
+                  <div key={b.id} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs gap-2">
+                      <span className="font-bold text-slate-700 dark:text-slate-200 truncate">
+                        {isAr ? b.nameAr : b.nameEn}{' '}
+                        <span className="text-slate-400 font-mono">
+                          · {isCash ? (isAr ? 'نقدي' : 'Cash') : (isAr ? 'بنكي' : 'Bank')}
+                        </span>
+                      </span>
+                      <span className="font-mono font-extrabold tabular-nums text-[#0A3D2C] dark:text-[#C9A227] shrink-0">
+                        {fmtDisp(b.balance)} <span className="text-[11px] text-slate-400">({pct}%)</span>
+                      </span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-[#0A120F] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          isCash ? 'bg-[#C9A227]' : 'bg-[#0A3D2C] dark:bg-emerald-500'
+                        }`}
+                        style={{ width: `${Math.max(b.balance > 0 ? 4 : 0, pct)}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
@@ -784,7 +993,7 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-[#C9A227]" />
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">{t.smartAlerts}</h3>
+              <h3 className="text-xs font-extrabold text-slate-500">{t.smartAlerts}</h3>
             </div>
             {hasPermission('ai_analytics') && (
               <button onClick={() => onNavigate('ai_analytics')} className="text-xs font-bold text-[#0A3D2C] dark:text-[#C9A227] cursor-pointer">
@@ -927,22 +1136,37 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
                         {inv.id} · {t[inv.status]} · {inv.date.slice(0, 10)}
                       </p>
                     </div>
-                    <div className="text-end shrink-0">
-                      <span
-                        className={`font-extrabold text-sm font-mono tabular-nums block ${
-                          inv.status === 'paid'
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : inv.status === 'overdue'
-                            ? 'text-red-600 dark:text-red-400'
-                            : 'text-amber-600 dark:text-amber-400'
-                        }`}
-                      >
-                        {formatCurrency(inv.total, invCur, { isAr })}
-                      </span>
-                      {invCur !== dispCur && (
-                        <span className="text-[11px] font-mono text-slate-500 tabular-nums">
-                          ≈ {fmtDisp(invBaseTotal)}
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <div className="text-end">
+                        <span
+                          className={`font-extrabold text-sm font-mono tabular-nums block ${
+                            inv.status === 'paid'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : inv.status === 'overdue'
+                              ? 'text-red-600 dark:text-red-400'
+                              : 'text-amber-600 dark:text-amber-400'
+                          }`}
+                        >
+                          {formatCurrency(inv.total, invCur, { isAr })}
                         </span>
+                        {invCur !== dispCur && (
+                          <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+                            ≈ {fmtDisp(invBaseTotal)}
+                          </span>
+                        )}
+                      </div>
+                      {onPrintInvoice && (
+                        <button
+                          type="button"
+                          aria-label={isAr ? `طباعة ${inv.id}` : `Print ${inv.id}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onPrintInvoice(inv);
+                          }}
+                          className="p-2 rounded-xl border border-slate-200 dark:border-[#1F332B] hover:border-[#0A3D2C] dark:hover:border-[#C9A227] text-slate-500 hover:text-[#0A3D2C] dark:hover:text-[#C9A227] cursor-pointer transition-colors"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                        </button>
                       )}
                     </div>
                   </div>

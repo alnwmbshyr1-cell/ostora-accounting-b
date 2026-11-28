@@ -23,6 +23,16 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
   button:focus-visible,
   a:focus-visible,
   input:focus-visible,

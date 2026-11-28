@@ -30,6 +30,7 @@ import {
   computeStatementsFromJournals,
   getExpenseBaseHalalas,
 } from '../domain/accounting';
+import { computeFinancialRatios } from '../domain/analytics';
 import { fromHalalas, mulFxHalalas, toHalalas } from '../domain/halala';
 import { CurrencyCode } from '../types/erp';
 import {
@@ -288,6 +289,29 @@ export const ReportsScreen: React.FC<ScreenProps> = ({ store }) => {
   const expenses = scopedExpenses;
   const netProfit = scopedNetProfit;
   const profitMarginPct = revenue > 0 ? ((netProfit / revenue) * 100).toFixed(1) : '0.0';
+  const financialRatios = useMemo(() => computeFinancialRatios(state), [state]);
+
+  const expenseCategories = useMemo(() => {
+    const map = new Map<string, number>();
+    let totalH = 0;
+    for (const exp of filteredExpenses) {
+      const baseH = getExpenseBaseHalalas(exp);
+      const cat = exp.category?.trim() || (isAr ? 'مصروفات عامة' : 'General');
+      map.set(cat, (map.get(cat) ?? 0) + baseH);
+      totalH += baseH;
+    }
+    return {
+      total: fromHalalas(totalH),
+      items: Array.from(map.entries())
+        .map(([category, amountH]) => ({
+          category,
+          amount: fromHalalas(amountH),
+          pct: totalH > 0 ? Math.round((amountH / totalH) * 100) : 0,
+        }))
+        .sort((a, b) => b.amount - a.amount)
+        .slice(0, 5),
+    };
+  }, [filteredExpenses, isAr]);
 
   const monthlySeries = useMemo<MonthlyChartPoint[]>(() => {
     const now = new Date();
@@ -1062,108 +1086,196 @@ export const ReportsScreen: React.FC<ScreenProps> = ({ store }) => {
           </div>
         </div>
 
-        {/* Interactive Recharts Bar Chart: Monthly Revenue vs. Expenses */}
-        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#0A3D2C] text-[#C9A227] flex items-center justify-center shrink-0">
-                <BarChart3 className="w-5 h-5" />
+        {/* Executive Financial Health & Ratios Strip */}
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+          <div>
+            <p className="text-[11px] font-bold text-slate-500">{isAr ? 'هامش مجمل الربح' : 'Gross Margin'}</p>
+            <p className="text-base font-extrabold font-mono tabular-nums text-[#0A3D2C] dark:text-emerald-400 mt-0.5">
+              {financialRatios.grossMarginPct}%
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-bold text-slate-500">{isAr ? 'رأس المال العامل' : 'Working Capital'}</p>
+            <p className={`text-base font-extrabold font-mono tabular-nums mt-0.5 ${financialRatios.workingCapital >= 0 ? 'text-slate-900 dark:text-white' : 'text-rose-600'}`}>
+              {fmtRpt(financialRatios.workingCapital)}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-bold text-slate-500">{isAr ? 'نسبة التداول' : 'Current Ratio'}</p>
+            <p className="text-base font-extrabold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
+              {financialRatios.currentRatio !== null ? `${financialRatios.currentRatio}x` : '—'}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-bold text-slate-500">{isAr ? 'نسبة السيولة السريعة' : 'Quick Ratio'}</p>
+            <p className="text-base font-extrabold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
+              {financialRatios.quickRatio !== null ? `${financialRatios.quickRatio}x` : '—'}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-bold text-slate-500">{isAr ? 'كفاءة التحصيل' : 'Collection Rate'}</p>
+            <p className="text-base font-extrabold font-mono tabular-nums text-[#0A3D2C] dark:text-[#C9A227] mt-0.5">
+              {financialRatios.collectionRatePct}%
+            </p>
+          </div>
+        </div>
+
+        {/* Analytics Row: Monthly Revenue vs. Expenses + Expense Breakdown & VAT Position */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-8 bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#0A3D2C] text-[#C9A227] flex items-center justify-center shrink-0">
+                  <BarChart3 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-sm sm:text-base font-extrabold">{t.monthlyRevVsExp}</h2>
+                  {activePoint && (
+                    <p className="text-xs text-slate-500 font-mono tabular-nums">
+                      {activePoint.monthLabel}: {t.revenueLabel}{' '}
+                      {formatCurrency(activePoint.revenue, reportCurrency, { isAr })} · {t.expensesLabel}{' '}
+                      {formatCurrency(activePoint.expenses, reportCurrency, { isAr })}
+                    </p>
+                  )}
+                </div>
               </div>
-              <div>
-                <h2 className="text-sm sm:text-base font-extrabold">{t.monthlyRevVsExp}</h2>
-                {activePoint && (
-                  <p className="text-xs text-slate-500 font-mono tabular-nums">
-                    {activePoint.monthLabel}: {t.revenueLabel}{' '}
-                    {formatCurrency(activePoint.revenue, reportCurrency, { isAr })} · {t.expensesLabel}{' '}
-                    {formatCurrency(activePoint.expenses, reportCurrency, { isAr })}
-                  </p>
-                )}
+
+              <div className="no-print flex p-1 rounded-xl bg-slate-100 dark:bg-[#0A120F] border border-slate-200 dark:border-[#1F332B]">
+                {[
+                  { value: 6 as const, label: t.last6Months },
+                  { value: 12 as const, label: t.last12Months },
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setMonthRange(opt.value)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                      monthRange === opt.value
+                        ? 'bg-[#0A3D2C] text-white'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
 
-            <div className="no-print flex p-1 rounded-xl bg-slate-100 dark:bg-[#0A120F] border border-slate-200 dark:border-[#1F332B]">
-              {[
-                { value: 6 as const, label: t.last6Months },
-                { value: 12 as const, label: t.last12Months },
-              ].map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setMonthRange(opt.value)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                    monthRange === opt.value
-                      ? 'bg-[#0A3D2C] text-white'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                  }`}
+            <div className="h-[290px] w-full" dir="ltr">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={monthlySeries}
+                  margin={{ top: 10, right: 12, left: 4, bottom: 4 }}
+                  barGap={6}
+                  onClick={(chartState) => {
+                    const label = chartState?.activeLabel;
+                    if (typeof label === 'string') {
+                      const matched = monthlySeries.find((m) => m.monthLabel === label);
+                      if (matched) setSelectedMonthKey(matched.monthKey);
+                    }
+                  }}
                 >
-                  {opt.label}
-                </button>
-              ))}
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
+                  <XAxis
+                    dataKey="monthLabel"
+                    tick={{ fill: axisColor, fontSize: 11, fontWeight: 600 }}
+                    axisLine={{ stroke: gridColor }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fill: axisColor, fontSize: 11, fontFamily: 'monospace' }}
+                    axisLine={false}
+                    tickLine={false}
+                    width={58}
+                    tickFormatter={(val: number) =>
+                      val >= 1000 ? `${(val / 1000).toFixed(val % 1000 === 0 ? 0 : 1)}k` : String(val)
+                    }
+                  />
+                  <Tooltip
+                    cursor={{ fill: isDark ? 'rgba(201, 162, 39, 0.08)' : 'rgba(10, 61, 44, 0.05)' }}
+                    content={
+                      <RevenueExpensesTooltip
+                        currency={reportCurrency}
+                        isAr={isAr}
+                        revenueLabel={t.revenueLabel}
+                        expensesLabel={t.expensesLabel}
+                        netLabel={t.netLabel}
+                      />
+                    }
+                  />
+                  <Legend
+                    wrapperStyle={{ fontSize: '12px', fontWeight: 700, paddingTop: '8px' }}
+                    iconType="circle"
+                  />
+                  <Bar
+                    dataKey="revenue"
+                    name={t.revenueLabel}
+                    fill={revenueBarColor}
+                    radius={[8, 8, 0, 0]}
+                    maxBarSize={38}
+                  />
+                  <Bar
+                    dataKey="expenses"
+                    name={t.expensesLabel}
+                    fill={expensesBarColor}
+                    radius={[8, 8, 0, 0]}
+                    maxBarSize={38}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
           </div>
 
-          <div className="h-[290px] w-full" dir="ltr">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={monthlySeries}
-                margin={{ top: 10, right: 12, left: 4, bottom: 4 }}
-                barGap={6}
-                onClick={(chartState) => {
-                  const label = chartState?.activeLabel;
-                  if (typeof label === 'string') {
-                    const matched = monthlySeries.find((m) => m.monthLabel === label);
-                    if (matched) setSelectedMonthKey(matched.monthKey);
-                  }
-                }}
-              >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
-                <XAxis
-                  dataKey="monthLabel"
-                  tick={{ fill: axisColor, fontSize: 11, fontWeight: 600 }}
-                  axisLine={{ stroke: gridColor }}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fill: axisColor, fontSize: 11, fontFamily: 'monospace' }}
-                  axisLine={false}
-                  tickLine={false}
-                  width={58}
-                  tickFormatter={(val: number) =>
-                    val >= 1000 ? `${(val / 1000).toFixed(val % 1000 === 0 ? 0 : 1)}k` : String(val)
-                  }
-                />
-                <Tooltip
-                  cursor={{ fill: isDark ? 'rgba(201, 162, 39, 0.08)' : 'rgba(10, 61, 44, 0.05)' }}
-                  content={
-                    <RevenueExpensesTooltip
-                      currency={reportCurrency}
-                      isAr={isAr}
-                      revenueLabel={t.revenueLabel}
-                      expensesLabel={t.expensesLabel}
-                      netLabel={t.netLabel}
-                    />
-                  }
-                />
-                <Legend
-                  wrapperStyle={{ fontSize: '12px', fontWeight: 700, paddingTop: '8px' }}
-                  iconType="circle"
-                />
-                <Bar
-                  dataKey="revenue"
-                  name={t.revenueLabel}
-                  fill={revenueBarColor}
-                  radius={[8, 8, 0, 0]}
-                  maxBarSize={38}
-                />
-                <Bar
-                  dataKey="expenses"
-                  name={t.expensesLabel}
-                  fill={expensesBarColor}
-                  radius={[8, 8, 0, 0]}
-                  maxBarSize={38}
-                />
-              </BarChart>
-            </ResponsiveContainer>
+          <div className="lg:col-span-4 bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-5 flex flex-col justify-between gap-4">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-extrabold">{isAr ? 'توزيع المصروفات والضريبة' : 'Expenses & VAT Position'}</h3>
+                <span className="text-[11px] font-mono font-bold text-slate-500">
+                  {expenseCategories.items.length} {isAr ? 'فئات' : 'cats'}
+                </span>
+              </div>
+              {expenseCategories.items.length === 0 ? (
+                <p className="text-xs text-slate-400 py-6 text-center">{t.noData}</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {expenseCategories.items.map((item) => (
+                    <div key={item.category} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold truncate max-w-[150px]">{item.category}</span>
+                        <span className="font-mono font-bold tabular-nums text-slate-700 dark:text-slate-300">
+                          {fmtRpt(item.amount)} <span className="text-slate-400">({item.pct}%)</span>
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-[#0A120F] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#C9A227]"
+                          style={{ width: `${Math.max(4, item.pct)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-slate-200 dark:border-[#1F332B] space-y-1.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">{isAr ? 'ضريبة المخرجات' : 'Output VAT'}</span>
+                <span className="font-mono font-bold tabular-nums">{fmtRpt(vat)}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">{isAr ? 'ضريبة المدخلات' : 'Input VAT'}</span>
+                <span className="font-mono font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                  -{fmtRpt(inputVatTotal)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 dark:border-[#1F332B] font-extrabold">
+                <span>{netVatPayable < 0 ? (isAr ? 'رصيد مسترد' : 'VAT Credit') : (isAr ? 'صافي المستحق' : 'Net VAT Due')}</span>
+                <span className={`font-mono tabular-nums ${netVatPayable >= 0 ? 'text-[#0A3D2C] dark:text-[#C9A227]' : 'text-emerald-600'}`}>
+                  {fmtRpt(Math.abs(netVatPayable))}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
 

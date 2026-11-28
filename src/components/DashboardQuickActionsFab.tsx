@@ -758,13 +758,13 @@ export const DashboardQuickActionsFab: React.FC<DashboardQuickActionsFabProps> =
                     </div>
                     <div>
                       <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                        {t.customerName} *
+                        {isAr ? 'اسم العميل *' : 'Customer Name *'}
                       </label>
                       <input
                         type="text"
                         value={invForm.customerName}
                         onChange={(e) => setInvForm({ ...invForm, customerName: e.target.value })}
-                        placeholder={t.customerName}
+                        placeholder={isAr ? 'اسم العميل' : 'Customer Name'}
                         className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0A120F] border border-slate-200 dark:border-[#1F332B] text-xs font-bold"
                       />
                     </div>
@@ -885,7 +885,7 @@ export const DashboardQuickActionsFab: React.FC<DashboardQuickActionsFabProps> =
                       </select>
                     </div>
                     <div>
-                      <label className="text-[11px] font-bold text-slate-500 block mb-1">{t.paymentMethod}</label>
+                      <label className="text-[11px] font-bold text-slate-500 block mb-1">{t.paymentMethodLabel}</label>
                       <select
                         value={invForm.paymentMethod}
                         onChange={(e) => setInvForm({ ...invForm, paymentMethod: e.target.value as PaymentMethodType })}
@@ -1002,7 +1002,7 @@ export const DashboardQuickActionsFab: React.FC<DashboardQuickActionsFabProps> =
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                        {t.expenseTitle} *
+                        {isAr ? 'بيان المصروف *' : 'Expense Title *'}
                       </label>
                       <input
                         type="text"
@@ -1087,7 +1087,7 @@ export const DashboardQuickActionsFab: React.FC<DashboardQuickActionsFabProps> =
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div>
-                      <label className="text-[11px] font-bold text-slate-500 block mb-1">{t.paidFrom}</label>
+                      <label className="text-[11px] font-bold text-slate-500 block mb-1">{t.paidFromAccount}</label>
                       <select
                         value={expForm.paidFromBankId}
                         onChange={(e) => setExpForm({ ...expForm, paidFromBankId: e.target.value })}
@@ -1101,7 +1101,7 @@ export const DashboardQuickActionsFab: React.FC<DashboardQuickActionsFabProps> =
                       </select>
                     </div>
                     <div>
-                      <label className="text-[11px] font-bold text-slate-500 block mb-1">{t.paymentMethod}</label>
+                      <label className="text-[11px] font-bold text-slate-500 block mb-1">{t.paymentMethodLabel}</label>
                       <select
                         value={expForm.paymentMethod}
                         onChange={(e) => setExpForm({ ...expForm, paymentMethod: e.target.value as PaymentMethodType })}

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Bell, Download, Edit2, FileText, ImagePlus, MapPin, MessageCircle, Paperclip, Plus, Printer, Receipt, Search, Trash2, Upload, X } from 'lucide-react';
+import { ArrowUpDown, Bell, Download, Edit2, FileText, ImagePlus, LayoutGrid, List, MapPin, MessageCircle, Paperclip, Plus, Printer, Receipt, Search, Trash2, Upload, X } from 'lucide-react';
 import { DataImportModal } from '../components/DataImportModal';
 import { useFirebase } from '../contexts/FirebaseContext';
 import { strings } from '../data/translations';
@@ -22,6 +22,10 @@ export const CustomersScreen: React.FC<ScreenProps> = ({ store, onNavigate }) =>
   const [custSearch, setCustSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | CustomerType>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | PartyStatus>('all');
+  const [custSort, setCustSort] = useState<'highest_debt' | 'name' | 'most_invoices'>('highest_debt');
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>(() =>
+    typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'table' : 'cards',
+  );
   const [custModal, setCustModal] = useState<{ open: boolean; editId?: string }>({ open: false });
   const [formSection, setFormSection] = useState<'basic' | 'contact' | 'financial' | 'crm'>('basic');
   const [formError, setFormError] = useState('');
@@ -79,23 +83,91 @@ export const CustomersScreen: React.FC<ScreenProps> = ({ store, onNavigate }) =>
     return `CUST-${Math.max(100, ...nums) + 1}`;
   }, [state.customers]);
 
-  const q = custSearch.trim().toLowerCase();
-  const visibleCustomers = state.customers.filter((c) => {
-    if (isSalesman && c.salesRep && c.salesRep !== 'salesman' && c.salesRep !== user?.email) {
-      return false;
+  const invoiceCountByCustomer = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const inv of state.invoices) {
+      if (inv.customerId) map.set(inv.customerId, (map.get(inv.customerId) ?? 0) + 1);
+      map.set(inv.customerName, (map.get(inv.customerName) ?? 0) + 1);
     }
-    const matchesSearch =
-      !q ||
-      c.name.toLowerCase().includes(q) ||
-      (c.code ?? '').toLowerCase().includes(q) ||
-      (c.companyName ?? '').toLowerCase().includes(q) ||
-      c.phone.toLowerCase().includes(q) ||
-      c.email.toLowerCase().includes(q) ||
-      (c.city ?? '').toLowerCase().includes(q);
-    const matchesType = typeFilter === 'all' || c.customerType === typeFilter;
-    const matchesStatus = statusFilter === 'all' || (c.status ?? 'active') === statusFilter;
-    return matchesSearch && matchesType && matchesStatus;
-  });
+    return map;
+  }, [state.invoices]);
+
+  const q = custSearch.trim().toLowerCase();
+  const visibleCustomers = state.customers
+    .filter((c) => {
+      if (isSalesman && c.salesRep && c.salesRep !== 'salesman' && c.salesRep !== user?.email) {
+        return false;
+      }
+      const matchesSearch =
+        !q ||
+        c.name.toLowerCase().includes(q) ||
+        (c.code ?? '').toLowerCase().includes(q) ||
+        (c.companyName ?? '').toLowerCase().includes(q) ||
+        c.phone.toLowerCase().includes(q) ||
+        c.email.toLowerCase().includes(q) ||
+        (c.city ?? '').toLowerCase().includes(q);
+      const matchesType = typeFilter === 'all' || c.customerType === typeFilter;
+      const matchesStatus = statusFilter === 'all' || (c.status ?? 'active') === statusFilter;
+      return matchesSearch && matchesType && matchesStatus;
+    })
+    .sort((a, b) => {
+      if (custSort === 'name') return a.name.localeCompare(b.name, isAr ? 'ar' : 'en');
+      if (custSort === 'most_invoices') {
+        const countA = invoiceCountByCustomer.get(a.id) ?? invoiceCountByCustomer.get(a.name) ?? 0;
+        const countB = invoiceCountByCustomer.get(b.id) ?? invoiceCountByCustomer.get(b.name) ?? 0;
+        return countB - countA;
+      }
+      return (b.debt || 0) - (a.debt || 0);
+    });
+
+  const openEditCustomer = (c: Customer) => {
+    setFormError('');
+    setFormSection('basic');
+    setCustForm({
+      code: c.code ?? c.id,
+      name: c.name,
+      companyName: c.companyName ?? '',
+      photoBase64: c.photoBase64 ?? '',
+      phone: c.phone,
+      whatsapp: c.whatsapp ?? '',
+      landline: c.landline ?? '',
+      email: c.email,
+      website: c.website ?? '',
+      address: c.address ?? '',
+      district: c.district ?? '',
+      city: c.city ?? '',
+      country: c.country ?? '',
+      mapUrl: c.mapUrl ?? '',
+      gpsCoords: c.gpsCoords ?? '',
+      customerType: c.customerType ?? 'company',
+      taxNumber: c.taxNumber ?? '',
+      taxStatus: c.taxStatus ?? 'taxable',
+      nationalId: c.nationalId ?? '',
+      crNumber: c.crNumber ?? '',
+      birthDate: c.birthDate ?? '',
+      openingBalanceDebit: String(c.openingBalanceDebit ?? 0),
+      openingBalanceCredit: String(c.openingBalanceCredit ?? 0),
+      debt: String(c.debt),
+      creditLimit: typeof c.creditLimit === 'number' ? String(c.creditLimit) : '',
+      creditTermDays: String(c.creditTermDays ?? 30),
+      preferredPaymentMethod: c.preferredPaymentMethod ?? 'transfer',
+      priceList: c.priceList ?? 'standard',
+      specialDiscountPercent: String(c.specialDiscountPercent ?? 0),
+      currency: c.currency ?? state.settings.currency,
+      iban: c.iban ?? '',
+      salesRep: c.salesRep ?? state.currentRole,
+      branchId: c.branchId ?? state.branches[0]?.id ?? '',
+      leadSource: c.leadSource ?? '',
+      firstDealDate: c.firstDealDate ?? '',
+      rating: c.rating ?? 'A',
+      reminderDate: c.reminderDate ?? '',
+      attachmentBase64: c.attachmentBase64 ?? '',
+      status: c.status ?? 'active',
+      notes: c.notes ?? '',
+      callLogs: c.callLogs ?? '',
+    });
+    setCustModal({ open: true, editId: c.id });
+  };
 
   const openAddModal = () => {
     setFormError('');
@@ -244,6 +316,47 @@ export const CustomersScreen: React.FC<ScreenProps> = ({ store, onNavigate }) =>
           <option value="potential">{isAr ? 'محتمل' : 'Potential'}</option>
         </select>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-[#1F332B] bg-white dark:bg-[#121E19] text-xs font-bold">
+            <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+            <select
+              value={custSort}
+              onChange={(e) => setCustSort(e.target.value as 'highest_debt' | 'name' | 'most_invoices')}
+              aria-label={isAr ? 'ترتيب العملاء' : 'Sort customers'}
+              className="bg-transparent outline-none cursor-pointer text-xs font-bold"
+            >
+              <option value="highest_debt">{isAr ? 'الأعلى مديونية' : 'Highest Balance'}</option>
+              <option value="name">{isAr ? 'الاسم أ-ي' : 'Name A-Z'}</option>
+              <option value="most_invoices">{isAr ? 'الأكثر فواتير' : 'Most Invoices'}</option>
+            </select>
+          </div>
+          <div className="flex p-0.5 rounded-xl bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B]">
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              title={isAr ? 'عرض جدول' : 'Table View'}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                viewMode === 'table'
+                  ? 'bg-[#0A3D2C] text-white'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{isAr ? 'جدول' : 'Table'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('cards')}
+              title={isAr ? 'عرض بطاقات' : 'Cards View'}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                viewMode === 'cards'
+                  ? 'bg-[#0A3D2C] text-white'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{isAr ? 'بطاقات' : 'Cards'}</span>
+            </button>
+          </div>
           <button
             onClick={() => {
               const csv = ['ID,Code,Name,Company,Phone,Email,City,TaxNumber,Debt,CreditLimit,Rating,Status']
@@ -280,6 +393,160 @@ export const CustomersScreen: React.FC<ScreenProps> = ({ store, onNavigate }) =>
       {visibleCustomers.length === 0 ? (
         <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-10 text-center text-sm text-slate-500">
           {t.noData}
+        </div>
+      ) : viewMode === 'table' ? (
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] overflow-x-auto">
+          <table className="w-full text-xs border-collapse min-w-[880px]">
+            <thead>
+              <tr className="bg-slate-50 dark:bg-[#0A120F] border-b border-slate-200 dark:border-[#1F332B] text-slate-500 font-bold">
+                <th className="p-3 text-start">{t.client}</th>
+                <th className="p-3 text-start">{isAr ? 'الهاتف والمدينة' : 'Contact & City'}</th>
+                <th className="p-3 text-end">{isAr ? 'الفواتير' : 'Invoices'}</th>
+                <th className="p-3 text-end">{isAr ? 'المبيعات' : 'Total Sales'}</th>
+                <th className="p-3 text-end">{isAr ? 'الرصيد المستحق' : 'Balance Due'}</th>
+                <th className="p-3 text-end">{t.creditLimit}</th>
+                <th className="p-3 text-center">{t.status}</th>
+                <th className="p-3 text-end">{isAr ? 'إجراءات' : 'Actions'}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-[#1F332B]">
+              {visibleCustomers.map((c) => {
+                const hasLimit = typeof c.creditLimit === 'number' && Number.isFinite(c.creditLimit);
+                const limitVal = hasLimit ? (c.creditLimit as number) : 0;
+                const isOverOrAtLimit = hasLimit && c.debt >= limitVal && (c.debt > limitVal || limitVal === 0);
+                const custInvoices = state.invoices.filter((inv) => inv.customerId === c.id || inv.customerName === c.name);
+                const totalPurchases = custInvoices.reduce((s, inv) => s + inv.total, 0);
+
+                return (
+                  <tr key={c.id} className="hover:bg-slate-50/80 dark:hover:bg-[#192822]/60 transition-colors">
+                    <td className="p-3">
+                      <div className="flex items-center gap-2.5">
+                        {c.photoBase64 ? (
+                          <img src={c.photoBase64} alt={c.name} className="w-8 h-8 rounded-full object-cover border shrink-0" />
+                        ) : (
+                          <div className="w-8 h-8 rounded-full bg-[#0A3D2C] text-white font-extrabold flex items-center justify-center shrink-0">
+                            {c.name.slice(0, 1)}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="font-extrabold text-slate-900 dark:text-white truncate max-w-[200px]">
+                            {c.name}
+                          </div>
+                          <div className="text-[11px] font-mono text-slate-500">
+                            {c.code || c.id}
+                            {c.customerType ? ` · ${c.customerType}` : ''}
+                            {c.rating ? ` · ${c.rating}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="p-3">
+                      <div className="font-mono text-slate-700 dark:text-slate-300">{c.phone}</div>
+                      <div className="text-[11px] text-slate-400">{c.city || c.email || '—'}</div>
+                    </td>
+                    <td className="p-3 text-end font-mono font-bold tabular-nums">{custInvoices.length}</td>
+                    <td className="p-3 text-end font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                      {formatCurrency(totalPurchases, cur, { isAr })}
+                    </td>
+                    <td className="p-3 text-end font-mono font-extrabold tabular-nums">
+                      <span className={c.debt > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}>
+                        {formatCurrency(c.debt, c.currency ?? cur, { isAr })}
+                      </span>
+                    </td>
+                    <td className="p-3 text-end font-mono tabular-nums">
+                      <span className={isOverOrAtLimit ? 'text-rose-600 font-bold' : 'text-slate-500'}>
+                        {hasLimit ? formatCurrency(limitVal, cur, { isAr }) : t.unlimitedCredit}
+                      </span>
+                    </td>
+                    <td className="p-3 text-center">
+                      <span
+                        className={`font-bold ${
+                          c.status === 'blocked'
+                            ? 'text-red-600'
+                            : c.status === 'paused'
+                            ? 'text-amber-600'
+                            : 'text-emerald-600 dark:text-emerald-400'
+                        }`}
+                      >
+                        {c.status ?? 'active'}
+                      </span>
+                    </td>
+                    <td className="p-3">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setStmtCustomer(c)}
+                          title={t.customerStatement}
+                          className="p-1.5 rounded-lg border border-slate-200 dark:border-[#1F332B] hover:border-[#C9A227] cursor-pointer"
+                        >
+                          <FileText className="w-3.5 h-3.5 text-[#0A3D2C] dark:text-[#C9A227]" />
+                        </button>
+                        <a
+                          href={buildWhatsAppLink(
+                            c.whatsapp || c.phone,
+                            isAr
+                              ? `السلام عليكم ${c.name}، تذكير بالرصيد المستحق ${formatCurrency(c.debt, c.currency ?? cur, { isAr })} لدى ${state.settings.companyName}.`
+                              : `Dear ${c.name}, reminder of balance ${formatCurrency(c.debt, c.currency ?? cur, { isAr })} with ${state.settings.companyName}.`,
+                          )}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={t.whatsappReminder}
+                          className="p-1.5 rounded-lg bg-emerald-600/10 text-emerald-700 dark:text-emerald-400"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (c.debt > 0) {
+                              const defaultBankId =
+                                state.banks.find((b) => b.id === 'alrajhi')?.id ??
+                                state.banks[0]?.id ??
+                                'cash';
+                              actions.saveVoucher({
+                                type: 'receipt',
+                                partyName: c.name,
+                                partyPhone: c.phone,
+                                partyType: 'customer',
+                                bankId: defaultBankId,
+                                amount: c.debt,
+                                reason: isAr ? 'سداد رصيد عميل' : 'Customer debt settlement',
+                                paymentMethod: defaultBankId,
+                                date: new Date().toISOString(),
+                              });
+                            }
+                            onNavigate('vouchers');
+                          }}
+                          title={t.createReceipt}
+                          className="p-1.5 rounded-lg bg-[#0A3D2C]/10 dark:bg-[#C9A227]/15 text-[#0A3D2C] dark:text-[#C9A227] cursor-pointer"
+                        >
+                          <Receipt className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditCustomer(c)}
+                          title={t.edit}
+                          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2C24] cursor-pointer"
+                        >
+                          <Edit2 className="w-3.5 h-3.5 text-slate-500" />
+                        </button>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => actions.deleteCustomer(c.id)}
+                            title={t.delete}
+                            className="p-1.5 rounded-lg hover:bg-red-50 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-red-600" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -433,54 +700,7 @@ export const CustomersScreen: React.FC<ScreenProps> = ({ store, onNavigate }) =>
                   )}
                   <div className="ms-auto flex gap-1">
                     <button
-                      onClick={() => {
-                        setFormError('');
-                        setFormSection('basic');
-                        setCustForm({
-                          code: c.code ?? c.id,
-                          name: c.name,
-                          companyName: c.companyName ?? '',
-                          photoBase64: c.photoBase64 ?? '',
-                          phone: c.phone,
-                          whatsapp: c.whatsapp ?? '',
-                          landline: c.landline ?? '',
-                          email: c.email,
-                          website: c.website ?? '',
-                          address: c.address ?? '',
-                          district: c.district ?? '',
-                          city: c.city ?? '',
-                          country: c.country ?? '',
-                          mapUrl: c.mapUrl ?? '',
-                          gpsCoords: c.gpsCoords ?? '',
-                          customerType: c.customerType ?? 'company',
-                          taxNumber: c.taxNumber ?? '',
-                          taxStatus: c.taxStatus ?? 'taxable',
-                          nationalId: c.nationalId ?? '',
-                          crNumber: c.crNumber ?? '',
-                          birthDate: c.birthDate ?? '',
-                          openingBalanceDebit: String(c.openingBalanceDebit ?? 0),
-                          openingBalanceCredit: String(c.openingBalanceCredit ?? 0),
-                          debt: String(c.debt),
-                          creditLimit: typeof c.creditLimit === 'number' ? String(c.creditLimit) : '',
-                          creditTermDays: String(c.creditTermDays ?? 30),
-                          preferredPaymentMethod: c.preferredPaymentMethod ?? 'transfer',
-                          priceList: c.priceList ?? 'standard',
-                          specialDiscountPercent: String(c.specialDiscountPercent ?? 0),
-                          currency: c.currency ?? state.settings.currency,
-                          iban: c.iban ?? '',
-                          salesRep: c.salesRep ?? state.currentRole,
-                          branchId: c.branchId ?? state.branches[0]?.id ?? '',
-                          leadSource: c.leadSource ?? '',
-                          firstDealDate: c.firstDealDate ?? '',
-                          rating: c.rating ?? 'A',
-                          reminderDate: c.reminderDate ?? '',
-                          attachmentBase64: c.attachmentBase64 ?? '',
-                          status: c.status ?? 'active',
-                          notes: c.notes ?? '',
-                          callLogs: c.callLogs ?? '',
-                        });
-                        setCustModal({ open: true, editId: c.id });
-                      }}
+                      onClick={() => openEditCustomer(c)}
                       className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2C24] cursor-pointer"
                     >
                       <Edit2 className="w-4 h-4 text-slate-500" />

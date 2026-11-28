@@ -213,7 +213,7 @@ export const PrintPreviewModal: React.FC<PrintPreviewProps> = ({
               </div>
             </div>
             <div className={isAr ? 'sm:text-left' : 'sm:text-right'}>
-              <p className="text-[#C9A227] text-lg font-extrabold tracking-wide">{docTitle}</p>
+              <p className={`text-[#C9A227] text-lg font-extrabold ${!isAr ? 'tracking-wide' : ''}`}>{docTitle}</p>
               <p className="font-mono text-xs mt-1">{docId}</p>
               <p className="font-mono text-xs text-white/75">
                 {new Date(docDate).toLocaleDateString()}

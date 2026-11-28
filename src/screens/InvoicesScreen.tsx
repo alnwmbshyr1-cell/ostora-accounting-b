@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   AlertTriangle,
+  ArrowUpDown,
   Check,
   CheckCircle2,
   CheckSquare,
@@ -9,6 +10,8 @@ import {
   Download,
   Edit2,
   Layers,
+  LayoutGrid,
+  List,
   Lock,
   Mail,
   MessageCircle,
@@ -77,6 +80,10 @@ export const InvoicesScreen: React.FC<ScreenProps> = ({ store, onPrintInvoice, o
   const [invFilter, setInvFilter] = useState<'all' | InvoiceStatus>('all');
   const [kindFilter, setKindFilter] = useState<'all' | InvoiceDocKind>('all');
   const [branchFilter, setBranchFilter] = useState<string>('all');
+  const [invSort, setInvSort] = useState<'newest' | 'highest_total' | 'highest_due' | 'oldest'>('newest');
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>(() =>
+    typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'table' : 'cards',
+  );
   const [showCostMargin, setShowCostMargin] = useState(false);
   const [payModalInv, setPayModalInv] = useState<Invoice | null>(null);
   const [payAmountInput, setPayAmountInput] = useState('');
@@ -155,21 +162,32 @@ export const InvoicesScreen: React.FC<ScreenProps> = ({ store, onPrintInvoice, o
       .map((c) => c.name),
   );
 
-  const filtered = state.invoices.filter((inv) => {
-    if (isSalesman && inv.createdByRole !== 'salesman' && !salesmanCustomerNames.has(inv.customerName)) {
-      return false;
-    }
-    const okFilter = invFilter === 'all' || inv.status === invFilter;
-    const okKind = kindFilter === 'all' || (inv.invoiceDocKind ?? 'tax') === kindFilter;
-    const okBranch = branchFilter === 'all' || inv.branchId === branchFilter;
-    const q = invSearch.toLowerCase();
-    const okSearch =
-      !q ||
-      inv.customerName.toLowerCase().includes(q) ||
-      inv.id.toLowerCase().includes(q) ||
-      (inv.referenceNumber ?? '').toLowerCase().includes(q);
-    return okFilter && okKind && okBranch && okSearch;
-  });
+  const filtered = state.invoices
+    .filter((inv) => {
+      if (isSalesman && inv.createdByRole !== 'salesman' && !salesmanCustomerNames.has(inv.customerName)) {
+        return false;
+      }
+      const okFilter = invFilter === 'all' || inv.status === invFilter;
+      const okKind = kindFilter === 'all' || (inv.invoiceDocKind ?? 'tax') === kindFilter;
+      const okBranch = branchFilter === 'all' || inv.branchId === branchFilter;
+      const q = invSearch.toLowerCase();
+      const okSearch =
+        !q ||
+        inv.customerName.toLowerCase().includes(q) ||
+        inv.id.toLowerCase().includes(q) ||
+        (inv.referenceNumber ?? '').toLowerCase().includes(q);
+      return okFilter && okKind && okBranch && okSearch;
+    })
+    .sort((a, b) => {
+      if (invSort === 'oldest') return a.date.localeCompare(b.date);
+      if (invSort === 'highest_total') return (b.baseTotal ?? b.total) - (a.baseTotal ?? a.total);
+      if (invSort === 'highest_due') {
+        const remA = a.remainingAmount ?? (a.status === 'paid' ? 0 : a.total - (a.paidAmount ?? 0));
+        const remB = b.remainingAmount ?? (b.status === 'paid' ? 0 : b.total - (b.paidAmount ?? 0));
+        return remB - remA;
+      }
+      return b.date.localeCompare(a.date);
+    });
 
   const subNum = parseFloat(invForm.subtotal) || 0;
   const parsedRate = parseFloat(invForm.taxRate);
@@ -598,34 +616,259 @@ export const InvoicesScreen: React.FC<ScreenProps> = ({ store, onPrintInvoice, o
           ))}
         </div>
 
-        {filtered.length > 0 && (
-          <button
-            type="button"
-            onClick={() => {
-              const allIds = filtered.map((i) => i.id);
-              const allSelected = allIds.every((id) => selectedIds.includes(id));
-              setSelectedIds(allSelected ? [] : allIds);
-            }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-[#1F332B] bg-white dark:bg-[#121E19] text-xs font-bold cursor-pointer"
-          >
-            {filtered.every((i) => selectedIds.includes(i.id)) ? (
-              <>
-                <CheckSquare className="w-3.5 h-3.5 text-[#0A3D2C] dark:text-[#C9A227]" />
-                <span>{t.clearSelection}</span>
-              </>
-            ) : (
-              <>
-                <Square className="w-3.5 h-3.5" />
-                <span>{t.selectAll}</span>
-              </>
-            )}
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2 ms-auto">
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#1F332B] bg-white dark:bg-[#121E19] text-xs font-bold">
+            <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+            <select
+              value={invSort}
+              onChange={(e) => setInvSort(e.target.value as 'newest' | 'highest_total' | 'highest_due' | 'oldest')}
+              aria-label={isAr ? 'ترتيب الفواتير' : 'Sort invoices'}
+              className="bg-transparent outline-none cursor-pointer text-xs font-bold"
+            >
+              <option value="newest">{isAr ? 'الأحدث أولاً' : 'Newest First'}</option>
+              <option value="highest_total">{isAr ? 'الأعلى قيمة' : 'Highest Total'}</option>
+              <option value="highest_due">{isAr ? 'الأعلى متبقي' : 'Highest Balance Due'}</option>
+              <option value="oldest">{isAr ? 'الأقدم أولاً' : 'Oldest First'}</option>
+            </select>
+          </div>
+
+          <div className="flex p-0.5 rounded-xl bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B]">
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              title={isAr ? 'عرض جدول' : 'Table View'}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                viewMode === 'table'
+                  ? 'bg-[#0A3D2C] text-white'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1A2C24]'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{isAr ? 'جدول' : 'Table'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('cards')}
+              title={isAr ? 'عرض بطاقات' : 'Cards View'}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                viewMode === 'cards'
+                  ? 'bg-[#0A3D2C] text-white'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1A2C24]'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{isAr ? 'بطاقات' : 'Cards'}</span>
+            </button>
+          </div>
+
+          {filtered.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const allIds = filtered.map((i) => i.id);
+                const allSelected = allIds.every((id) => selectedIds.includes(id));
+                setSelectedIds(allSelected ? [] : allIds);
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-[#1F332B] bg-white dark:bg-[#121E19] text-xs font-bold cursor-pointer"
+            >
+              {filtered.every((i) => selectedIds.includes(i.id)) ? (
+                <>
+                  <CheckSquare className="w-3.5 h-3.5 text-[#0A3D2C] dark:text-[#C9A227]" />
+                  <span>{t.clearSelection}</span>
+                </>
+              ) : (
+                <>
+                  <Square className="w-3.5 h-3.5" />
+                  <span>{t.selectAll}</span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
       </div>
 
       {filtered.length === 0 ? (
         <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-10 text-center text-sm text-slate-500">
           {t.noData}
+        </div>
+      ) : viewMode === 'table' ? (
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] overflow-x-auto">
+          <table className="w-full text-xs border-collapse min-w-[920px]">
+            <thead>
+              <tr className="bg-slate-50 dark:bg-[#0A120F] border-b border-slate-200 dark:border-[#1F332B] text-slate-500 font-bold">
+                <th className="p-3 w-9 text-center">
+                  <input
+                    type="checkbox"
+                    checked={filtered.length > 0 && filtered.every((i) => selectedIds.includes(i.id))}
+                    onChange={() => {
+                      const allIds = filtered.map((i) => i.id);
+                      const allSelected = allIds.every((id) => selectedIds.includes(id));
+                      setSelectedIds(allSelected ? [] : allIds);
+                    }}
+                    className="w-4 h-4 rounded accent-[#0A3D2C] cursor-pointer"
+                  />
+                </th>
+                <th className="p-3 text-start">{isAr ? 'الفاتورة / التاريخ' : 'Invoice / Date'}</th>
+                <th className="p-3 text-start">{t.client}</th>
+                <th className="p-3 text-end">{t.subtotal}</th>
+                <th className="p-3 text-end">{t.vat}</th>
+                <th className="p-3 text-end">{t.total}</th>
+                <th className="p-3 text-end">{isAr ? 'المتبقي' : 'Balance Due'}</th>
+                <th className="p-3 text-center">{t.status}</th>
+                <th className="p-3 text-end">{isAr ? 'إجراءات سريعة' : 'Actions'}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-[#1F332B]">
+              {filtered.map((inv) => {
+                const isSelected = selectedIds.includes(inv.id);
+                const invCur = inv.currency ?? cur;
+                const remVal =
+                  inv.remainingAmount ??
+                  (inv.status === 'paid' || inv.status === 'cancelled' || inv.status === 'draft'
+                    ? 0
+                    : Math.max(0, (inv.baseTotal ?? inv.total) - (inv.paidAmount ?? 0)));
+                return (
+                  <tr
+                    key={inv.id}
+                    className={`transition-colors hover:bg-slate-50/80 dark:hover:bg-[#192822]/60 ${
+                      isSelected ? 'bg-[#C9A227]/10' : ''
+                    }`}
+                  >
+                    <td className="p-3 text-center">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() =>
+                          setSelectedIds((prev) =>
+                            prev.includes(inv.id) ? prev.filter((x) => x !== inv.id) : [...prev, inv.id],
+                          )
+                        }
+                        className="w-4 h-4 rounded accent-[#0A3D2C] cursor-pointer"
+                      />
+                    </td>
+                    <td className="p-3">
+                      <div className="font-mono font-extrabold text-slate-900 dark:text-white">{inv.id}</div>
+                      <div className="text-[11px] font-mono text-slate-500">
+                        {inv.date.slice(0, 10)}
+                        {inv.invoiceDocKind ? ` · ${inv.invoiceDocKind}` : ''}
+                      </div>
+                    </td>
+                    <td className="p-3 max-w-[220px]">
+                      <div className="font-bold text-slate-900 dark:text-white truncate">{inv.customerName}</div>
+                      <div className="text-[11px] text-slate-500 truncate">{inv.description || inv.customerPhone || '—'}</div>
+                    </td>
+                    <td className="p-3 text-end font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                      {formatCurrencyNumber(inv.subtotal, invCur)}
+                    </td>
+                    <td className="p-3 text-end font-mono tabular-nums text-slate-500">
+                      {formatCurrencyNumber(inv.vat, invCur)}
+                    </td>
+                    <td className="p-3 text-end font-mono font-extrabold tabular-nums text-[#0A3D2C] dark:text-[#C9A227]">
+                      {formatCurrency(inv.total, invCur, { isAr })}
+                    </td>
+                    <td className="p-3 text-end font-mono font-bold tabular-nums">
+                      <span className={remVal > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}>
+                        {remVal > 0 ? formatCurrency(remVal, cur, { isAr }) : '—'}
+                      </span>
+                    </td>
+                    <td className="p-3 text-center">
+                      <span
+                        className={`font-extrabold ${
+                          inv.status === 'paid'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : inv.status === 'overdue'
+                            ? 'text-red-600 dark:text-rose-400'
+                            : inv.status === 'draft'
+                            ? 'text-slate-500'
+                            : inv.status === 'cancelled'
+                            ? 'text-rose-500 line-through'
+                            : 'text-amber-600 dark:text-[#C9A227]'
+                        }`}
+                      >
+                        {t[inv.status]}
+                      </span>
+                    </td>
+                    <td className="p-3">
+                      <div className="flex items-center justify-end gap-1">
+                        {inv.status !== 'paid' && inv.status !== 'cancelled' && inv.status !== 'draft' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                actions.markInvoicePaid(inv.id);
+                                actions.notify(
+                                  isAr
+                                    ? `تم تحصيل الفاتورة ${inv.id} وإصدار سند قبض وقيد مزدوج`
+                                    : `Invoice ${inv.id} marked paid with auto receipt & journal`,
+                                );
+                              }}
+                              title={isAr ? 'تحصيل كامل' : 'Mark Paid'}
+                              className="px-2 py-1 rounded-lg bg-[#C9A227] text-slate-950 font-extrabold text-[11px] cursor-pointer whitespace-nowrap"
+                            >
+                              {isAr ? 'تحصيل' : 'Pay'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPayModalInv(inv);
+                                setPayAmountInput(String(inv.remainingAmount ?? inv.total));
+                              }}
+                              title={isAr ? 'دفعة جزئية' : 'Partial Pay'}
+                              className="px-2 py-1 rounded-lg border border-[#C9A227] text-[#0A3D2C] dark:text-[#C9A227] font-bold text-[11px] cursor-pointer whitespace-nowrap"
+                            >
+                              {isAr ? 'جزئي' : 'Part'}
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onPrintInvoice?.(inv)}
+                          title={t.printPdf}
+                          className="p-1.5 rounded-lg bg-[#0A3D2C]/10 dark:bg-[#C9A227]/15 text-[#0A3D2C] dark:text-[#C9A227] cursor-pointer"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCopiedQrTlv(false);
+                            setQrInvoice(inv);
+                          }}
+                          title={t.quickScanQr}
+                          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2C24] text-slate-600 dark:text-slate-300 cursor-pointer"
+                        >
+                          <QrCode className="w-3.5 h-3.5" />
+                        </button>
+                        {inv.status !== 'draft' && inv.status !== 'cancelled' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setVoidReason('');
+                              setVoidModalInv(inv);
+                            }}
+                            title={isAr ? 'إلغاء (قيد عكسي)' : 'Void & Reverse'}
+                            className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDelete({ type: 'one', id: inv.id })}
+                            title={t.delete}
+                            className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-red-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

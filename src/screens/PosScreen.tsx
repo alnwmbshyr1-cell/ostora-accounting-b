@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Barcode,
   Bookmark,
@@ -43,6 +43,7 @@ export const PosScreen: React.FC<ScreenProps> = ({ store, onPrintInvoice }) => {
       state.currentRole,
   );
   const [productQuery, setProductQuery] = useState('');
+  const [activeCategory, setActiveCategory] = useState<string>('all');
   const [barcodeInput, setBarcodeInput] = useState('');
   const [cart, setCart] = useState<LineItem[]>([]);
   const [selectedLineIdx, setSelectedLineIdx] = useState<number>(0);
@@ -82,11 +83,22 @@ export const PosScreen: React.FC<ScreenProps> = ({ store, onPrintInvoice }) => {
     [state.customers, selectedCustomerId],
   );
 
+  const posCategories = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of state.products) {
+      if (p.status !== 'paused' && p.category?.trim()) {
+        set.add(p.category.trim());
+      }
+    }
+    return Array.from(set);
+  }, [state.products]);
+
   const filteredProducts = useMemo(() => {
     const q = productQuery.trim().toLowerCase();
     return state.products.filter(
       (p) =>
         p.status !== 'paused' &&
+        (activeCategory === 'all' || (p.category?.trim() || '') === activeCategory) &&
         (!q ||
           p.name.toLowerCase().includes(q) ||
           (p.nameEn ?? '').toLowerCase().includes(q) ||
@@ -94,7 +106,7 @@ export const PosScreen: React.FC<ScreenProps> = ({ store, onPrintInvoice }) => {
           p.barcode.toLowerCase().includes(q) ||
           (p.category ?? '').toLowerCase().includes(q)),
     );
-  }, [state.products, productQuery]);
+  }, [state.products, productQuery, activeCategory]);
 
   const recalcItem = (it: LineItem, nextQty: number, nextPrice?: number, nextUnit?: UnitOfMeasure): LineItem => {
     const qty = Math.max(1, nextQty);
@@ -424,11 +436,42 @@ export const PosScreen: React.FC<ScreenProps> = ({ store, onPrintInvoice }) => {
     actions.notify(isAr ? 'تم تعليق الفاتورة في الذاكرة' : 'Cart placed on hold');
   };
 
+  const shortcutActionsRef = useRef({
+    checkout: handleCheckout,
+    hold: handleHoldCart,
+  });
+  shortcutActionsRef.current = {
+    checkout: handleCheckout,
+    hold: handleHoldCart,
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (heldModalOpen || drawerModalOpen || quickReturnOpen || thermalInv) return;
+      if (e.key === 'F2') {
+        e.preventDefault();
+        barcodeRef.current?.focus();
+        barcodeRef.current?.select();
+      } else if (e.key === 'F8') {
+        e.preventDefault();
+        shortcutActionsRef.current.hold();
+      } else if (e.key === 'F9') {
+        e.preventDefault();
+        shortcutActionsRef.current.checkout('none');
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        shortcutActionsRef.current.checkout('thermal');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [heldModalOpen, drawerModalOpen, quickReturnOpen, thermalInv]);
+
   return (
     <div className="space-y-4">
       {/* Top Toolbar: Shift Drawer, Held Carts, Quick Return */}
       <div className="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] px-4 py-3">
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex items-center gap-2.5 text-xs flex-wrap">
           <span
             className={`px-2.5 py-1 rounded-lg font-extrabold ${
               posShift?.isOpen
@@ -444,8 +487,11 @@ export const PosScreen: React.FC<ScreenProps> = ({ store, onPrintInvoice }) => {
               ? 'الدرج مغلق'
               : 'Drawer Closed'}
           </span>
-          <span className="text-slate-500 font-mono hidden sm:inline">
+          <span className="text-slate-500 font-mono tabular-nums hidden sm:inline">
             {isAr ? 'الافتتاحي:' : 'Opening:'} {formatCurrency(posShift?.openingCash ?? 0, cur, { isAr })}
+          </span>
+          <span className="text-[11px] text-slate-400 font-mono hidden xl:inline">
+            F2 {isAr ? 'باركود' : 'Scan'} · F8 {isAr ? 'تعليق' : 'Hold'} · F9 {isAr ? 'إتمام' : 'Pay'} · F4 {isAr ? 'حراري' : 'Thermal'}
           </span>
         </div>
 
@@ -604,6 +650,36 @@ export const PosScreen: React.FC<ScreenProps> = ({ store, onPrintInvoice }) => {
               className="w-full sm:w-56 px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0A120F] border border-slate-200 dark:border-[#1F332B] text-xs"
             />
           </div>
+
+          {posCategories.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              <button
+                type="button"
+                onClick={() => setActiveCategory('all')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  activeCategory === 'all'
+                    ? 'bg-[#0A3D2C] text-white'
+                    : 'bg-slate-100 dark:bg-[#0A120F] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#192822]'
+                }`}
+              >
+                {t.all} ({state.products.filter((p) => p.status !== 'paused').length})
+              </button>
+              {posCategories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setActiveCategory(cat)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                    activeCategory === cat
+                      ? 'bg-[#0A3D2C] text-white'
+                      : 'bg-slate-100 dark:bg-[#0A120F] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#192822]'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[580px] overflow-y-auto pe-1">
             {filteredProducts.map((p) => {
@@ -794,6 +870,30 @@ export const PosScreen: React.FC<ScreenProps> = ({ store, onPrintInvoice }) => {
                       className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#0A120F] border border-slate-200 dark:border-[#1F332B] text-xs"
                     />
                   </div>
+                </div>
+
+                {/* Quick Cash Tender Presets */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPaidAmountInput(totals.total > 0 ? totals.total.toFixed(2) : '')}
+                    className="px-2.5 py-1 rounded-lg bg-[#0A3D2C]/10 dark:bg-[#C9A227]/15 text-[#0A3D2C] dark:text-[#C9A227] text-[11px] font-extrabold font-mono cursor-pointer hover:opacity-85"
+                  >
+                    {isAr ? 'المبلغ بالضبط' : 'Exact'}
+                  </button>
+                  {[10, 50, 100, 500].map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => {
+                        const base = parseFloat(paidAmountInput) || 0;
+                        setPaidAmountInput(String(base + amt));
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#0A120F] border border-slate-200 dark:border-[#1F332B] text-[11px] font-mono font-bold text-slate-700 dark:text-slate-200 hover:border-[#C9A227] cursor-pointer tabular-nums"
+                    >
+                      +{amt}
+                    </button>
+                  ))}
                 </div>
 
                 <div>

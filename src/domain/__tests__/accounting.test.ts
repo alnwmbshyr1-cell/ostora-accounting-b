@@ -6,6 +6,7 @@ import {
   computeUnifiedNetProfit,
   DEFAULT_CHART_OF_ACCOUNTS,
 } from '../accounting';
+import { computeFinancialRatios, computeReceivablesAging } from '../analytics';
 import {
   calcLineNetHalalas,
   fromHalalas,
@@ -287,3 +288,141 @@ describe('ZATCA Phase 1 & 2 Compliance and Tafqeet', () => {
     expect(enJpy).toContain('Japanese Yen Only');
   });
 });
+
+describe('Receivables Aging Analysis', () => {
+  it('classifies open receivables accurately across aging buckets', () => {
+    const state = makeTestState();
+    state.invoices = [
+      {
+        id: 'INV-CUR',
+        customerId: 'C1',
+        customerName: 'Current Co',
+        customerPhone: '0500',
+        description: 'Current invoice',
+        subtotal: 1000,
+        vat: 150,
+        total: 1150,
+        remainingAmount: 1150,
+        status: 'pending',
+        date: '2026-05-01',
+        dueDate: '2026-05-25',
+        invoiceType: 'sales',
+      },
+      {
+        id: 'INV-15',
+        customerId: 'C2',
+        customerName: '15d Co',
+        customerPhone: '0501',
+        description: '15 days overdue',
+        subtotal: 2000,
+        vat: 300,
+        total: 2300,
+        remainingAmount: 1300,
+        paidAmount: 1000,
+        status: 'partial',
+        date: '2026-04-15',
+        dueDate: '2026-05-05',
+        invoiceType: 'sales',
+      },
+      {
+        id: 'INV-45',
+        customerId: 'C3',
+        customerName: '45d Co',
+        customerPhone: '0502',
+        description: '45 days overdue',
+        subtotal: 500,
+        vat: 75,
+        total: 575,
+        remainingAmount: 575,
+        status: 'overdue',
+        date: '2026-03-20',
+        dueDate: '2026-04-05',
+        invoiceType: 'sales',
+      },
+      {
+        id: 'INV-90',
+        customerId: 'C4',
+        customerName: '90d Co',
+        customerPhone: '0503',
+        description: '90 days overdue',
+        subtotal: 400,
+        vat: 60,
+        total: 460,
+        remainingAmount: 460,
+        status: 'overdue',
+        date: '2026-02-01',
+        dueDate: '2026-02-15',
+        invoiceType: 'sales',
+      },
+      {
+        id: 'INV-PAID',
+        customerId: 'C5',
+        customerName: 'Paid Co',
+        customerPhone: '0504',
+        description: 'Already paid',
+        subtotal: 900,
+        vat: 135,
+        total: 1035,
+        status: 'paid',
+        date: '2026-02-01',
+        dueDate: '2026-02-15',
+        invoiceType: 'sales',
+      },
+    ];
+
+    const aging = computeReceivablesAging(state, '2026-05-20');
+    expect(aging.totalCount).toBe(4);
+    expect(aging.totalOutstanding).toBe(3485);
+    expect(aging.buckets.find((b) => b.id === 'current')?.amount).toBe(1150);
+    expect(aging.buckets.find((b) => b.id === '1_30')?.amount).toBe(1300);
+    expect(aging.buckets.find((b) => b.id === '31_60')?.amount).toBe(575);
+    expect(aging.buckets.find((b) => b.id === '61_plus')?.amount).toBe(460);
+  });
+});
+
+describe('Financial Ratios & Working Capital', () => {
+  it('computes margins, liquidity ratios, working capital, and collection rate accurately', () => {
+    const state = makeTestState();
+    state.banks = [{ id: 'cash', nameAr: 'الصندوق', nameEn: 'Cash', accountNumber: 'CASH', balance: 25000 }];
+    state.customers = [{ id: 'C1', name: 'Client', phone: '050', email: '', debt: 5000 }];
+    state.suppliers = [{ id: 'S1', name: 'Vendor', phone: '055', category: 'Wholesale', payable: 10000 }];
+    state.products = [{ id: 'P1', name: 'Item', sku: 'S-1', barcode: '123', qty: 10, cost: 500, price: 1000 }];
+    state.invoices = [
+      {
+        id: 'INV-1',
+        customerId: 'C1',
+        customerName: 'Client',
+        customerPhone: '050',
+        description: 'Sale',
+        items: [{ productId: 'P1', productName: 'Item', qty: 10, unitPrice: 1000, total: 10000, costPrice: 500 }],
+        subtotal: 10000,
+        vat: 1500,
+        total: 11500,
+        paidAmount: 6500,
+        remainingAmount: 5000,
+        status: 'partial',
+        date: '2026-05-10',
+        invoiceType: 'sales',
+      },
+    ];
+    state.expenses = [
+      { id: 'E1', title: 'Rent', category: 'Rent', amount: 1000, paidFromBankId: 'cash', status: 'paid', date: '2026-05-10' },
+    ];
+
+    const ratios = computeFinancialRatios(state);
+    // Revenue = 10000, COGS = 5000 -> Gross Profit = 5000 (50.0%)
+    // Net Profit = 5000 - 1000 = 4000 (40.0%)
+    expect(ratios.grossMarginPct).toBe(50);
+    expect(ratios.netMarginPct).toBe(40);
+    // Current Assets = 25000 + 5000 + 5000 = 35000
+    // Current Liabilities = 10000 (AP) + 1500 (Net VAT) = 11500
+    expect(ratios.currentAssets).toBe(35000);
+    expect(ratios.currentLiabilities).toBe(11500);
+    expect(ratios.workingCapital).toBe(23500);
+    expect(ratios.currentRatio).toBe(3.04);
+    expect(ratios.quickRatio).toBe(2.61);
+    expect(ratios.collectionRatePct).toBe(56.5);
+  });
+});
+
+

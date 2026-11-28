@@ -657,3 +657,174 @@ export function computeDetailedAiInsights(state: PersistedState): DetailedAiInsi
     recommendations,
   };
 }
+
+export interface ReceivablesAgingBucket {
+  id: 'current' | '1_30' | '31_60' | '61_plus';
+  count: number;
+  amount: number;
+}
+
+export interface ReceivablesAgingSummary {
+  totalOutstanding: number;
+  totalCount: number;
+  buckets: ReceivablesAgingBucket[];
+}
+
+export function computeReceivablesAging(
+  state: PersistedState,
+  referenceDateIso?: string,
+): ReceivablesAgingSummary {
+  const refDate = referenceDateIso ? new Date(`${referenceDateIso.slice(0, 10)}T00:00:00Z`) : new Date();
+  const refMs = Date.UTC(refDate.getUTCFullYear(), refDate.getUTCMonth(), refDate.getUTCDate());
+
+  let currentH = 0;
+  let currentCount = 0;
+  let d1to30H = 0;
+  let d1to30Count = 0;
+  let d31to60H = 0;
+  let d31to60Count = 0;
+  let d61PlusH = 0;
+  let d61PlusCount = 0;
+
+  for (const inv of state.invoices) {
+    if (
+      inv.status === 'cancelled' ||
+      inv.status === 'draft' ||
+      inv.status === 'paid' ||
+      inv.invoiceType === 'quotation' ||
+      inv.invoiceType === 'return'
+    ) {
+      continue;
+    }
+
+    const fx = inv.exchangeRate ?? 1;
+    const baseTotH =
+      inv.baseTotal !== undefined ? toHalalas(inv.baseTotal) : mulFxHalalas(toHalalas(inv.total), fx);
+    const remH =
+      inv.remainingAmount !== undefined
+        ? Math.max(0, toHalalas(inv.remainingAmount))
+        : Math.max(0, baseTotH - toHalalas(inv.paidAmount ?? 0));
+
+    if (remH <= 0) continue;
+
+    const anchorStr = (inv.dueDate || inv.date).slice(0, 10);
+    const parsedAnchor = new Date(`${anchorStr}T00:00:00Z`);
+    const anchorMs = Number.isNaN(parsedAnchor.getTime())
+      ? refMs
+      : Date.UTC(parsedAnchor.getUTCFullYear(), parsedAnchor.getUTCMonth(), parsedAnchor.getUTCDate());
+
+    const daysPastDue = Math.floor((refMs - anchorMs) / 86400000);
+
+    if (daysPastDue <= 0) {
+      currentH += remH;
+      currentCount += 1;
+    } else if (daysPastDue <= 30) {
+      d1to30H += remH;
+      d1to30Count += 1;
+    } else if (daysPastDue <= 60) {
+      d31to60H += remH;
+      d31to60Count += 1;
+    } else {
+      d61PlusH += remH;
+      d61PlusCount += 1;
+    }
+  }
+
+  const totalH = currentH + d1to30H + d31to60H + d61PlusH;
+  return {
+    totalOutstanding: fromHalalas(totalH),
+    totalCount: currentCount + d1to30Count + d31to60Count + d61PlusCount,
+    buckets: [
+      { id: 'current', count: currentCount, amount: fromHalalas(currentH) },
+      { id: '1_30', count: d1to30Count, amount: fromHalalas(d1to30H) },
+      { id: '31_60', count: d31to60Count, amount: fromHalalas(d31to60H) },
+      { id: '61_plus', count: d61PlusCount, amount: fromHalalas(d61PlusH) },
+    ],
+  };
+}
+
+export interface FinancialRatiosSummary {
+  grossMarginPct: number;
+  netMarginPct: number;
+  workingCapital: number;
+  currentAssets: number;
+  currentLiabilities: number;
+  currentRatio: number | null;
+  quickRatio: number | null;
+  collectionRatePct: number;
+}
+
+export function computeFinancialRatios(state: PersistedState): FinancialRatiosSummary {
+  const profit = computeUnifiedNetProfit(state);
+  const grossMarginPct =
+    profit.revenueExVat > 0 ? Number(((profit.grossProfit / profit.revenueExVat) * 100).toFixed(1)) : 0;
+  const netMarginPct =
+    profit.revenueExVat > 0 ? Number(((profit.netProfit / profit.revenueExVat) * 100).toFixed(1)) : 0;
+
+  const cashH = state.banks.reduce((s, b) => s + toHalalas(b.balance), 0);
+  const receivablesH = state.customers.reduce((s, c) => s + Math.max(0, toHalalas(c.debt)), 0);
+  const inventoryH = state.products.reduce(
+    (s, p) => (p.status === 'service' ? s : s + Math.round(toHalalas(p.cost) * Math.max(0, p.qty))),
+    0,
+  );
+  const currentAssetsH = cashH + receivablesH + inventoryH;
+  const quickAssetsH = cashH + receivablesH;
+
+  const payablesH = state.suppliers.reduce((s, sup) => s + Math.max(0, toHalalas(sup.payable)), 0);
+
+  let vatOutH = 0;
+  let billedSalesH = 0;
+  let collectedSalesH = 0;
+  for (const inv of state.invoices) {
+    if (inv.status === 'cancelled' || inv.status === 'draft' || inv.invoiceType === 'quotation') continue;
+    const fx = inv.exchangeRate ?? 1;
+    const sign = inv.invoiceType === 'return' ? -1 : 1;
+    vatOutH += mulFxHalalas(toHalalas(inv.vat), fx) * sign;
+    if (inv.invoiceType !== 'return') {
+      const baseTotH =
+        inv.baseTotal !== undefined ? toHalalas(inv.baseTotal) : mulFxHalalas(toHalalas(inv.total), fx);
+      const paidH =
+        inv.status === 'paid'
+          ? baseTotH
+          : Math.min(baseTotH, Math.max(0, mulFxHalalas(toHalalas(inv.paidAmount ?? 0), fx)));
+      billedSalesH += baseTotH;
+      collectedSalesH += paidH;
+    }
+  }
+
+  let vatInH = 0;
+  for (const po of state.purchaseOrders) {
+    if (po.status === 'cancelled' || po.status === 'draft') continue;
+    vatInH += toHalalas(po.vat ?? 0);
+  }
+  for (const exp of state.expenses) {
+    if (exp.status === 'cancelled' || exp.status === 'draft') continue;
+    if (exp.vatInput && exp.vatInput > 0) {
+      vatInH += mulFxHalalas(toHalalas(exp.vatInput), exp.exchangeRate ?? 1);
+    }
+  }
+
+  const netVatPayableH = Math.max(0, vatOutH - vatInH);
+  const currentLiabilitiesH = payablesH + netVatPayableH;
+  const workingCapitalH = currentAssetsH - currentLiabilitiesH;
+
+  const currentRatio =
+    currentLiabilitiesH > 0 ? Number((currentAssetsH / currentLiabilitiesH).toFixed(2)) : null;
+  const quickRatio =
+    currentLiabilitiesH > 0 ? Number((quickAssetsH / currentLiabilitiesH).toFixed(2)) : null;
+  const collectionRatePct =
+    billedSalesH > 0 ? Number(((collectedSalesH / billedSalesH) * 100).toFixed(1)) : 100;
+
+  return {
+    grossMarginPct,
+    netMarginPct,
+    workingCapital: fromHalalas(workingCapitalH),
+    currentAssets: fromHalalas(currentAssetsH),
+    currentLiabilities: fromHalalas(currentLiabilitiesH),
+    currentRatio,
+    quickRatio,
+    collectionRatePct,
+  };
+}
+
+

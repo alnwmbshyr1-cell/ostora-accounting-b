@@ -1,11 +1,14 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowUpDown,
   Camera,
   Download,
   Edit2,
   History,
   ImagePlus,
+  LayoutGrid,
+  List,
   Plus,
   ScanBarcode,
   Search,
@@ -39,6 +42,10 @@ export const InventoryScreen: React.FC<ScreenProps> = ({ store }) => {
   const [whFilter, setWhFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'paused' | 'service'>('all');
   const [stockAlertFilter, setStockAlertFilter] = useState<'all' | 'low' | 'expiring'>('all');
+  const [invSort, setInvSort] = useState<'name' | 'low_stock' | 'highest_value' | 'highest_price'>('name');
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>(() =>
+    typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'table' : 'cards',
+  );
 
   const [scanModal, setScanModal] = useState<'search' | 'product' | null>(null);
   const [scanCodeInput, setScanCodeInput] = useState('');
@@ -120,26 +127,33 @@ export const InventoryScreen: React.FC<ScreenProps> = ({ store }) => {
 
   const todayMs = Date.now();
   const q = invSearch.trim().toLowerCase();
-  const visibleProducts = state.products.filter((p) => {
-    if (catFilter !== 'all' && (p.category?.trim() || '') !== catFilter) return false;
-    if (whFilter !== 'all' && (p.warehouseId || state.warehouses[0]?.id) !== whFilter) return false;
-    if (statusFilter !== 'all' && (p.status ?? 'active') !== statusFilter) return false;
-    if (stockAlertFilter === 'low' && p.qty > (p.minStock ?? 10)) return false;
-    if (stockAlertFilter === 'expiring') {
-      if (!p.expiryDate) return false;
-      const diff = Math.ceil((new Date(p.expiryDate).getTime() - todayMs) / 86400000);
-      if (diff > 30) return false;
-    }
-    if (!q) return true;
-    return (
-      p.name.toLowerCase().includes(q) ||
-      (p.nameEn ?? '').toLowerCase().includes(q) ||
-      (p.brand ?? '').toLowerCase().includes(q) ||
-      p.sku.toLowerCase().includes(q) ||
-      p.barcode.toLowerCase().includes(q) ||
-      (p.category ?? '').toLowerCase().includes(q)
-    );
-  });
+  const visibleProducts = state.products
+    .filter((p) => {
+      if (catFilter !== 'all' && (p.category?.trim() || '') !== catFilter) return false;
+      if (whFilter !== 'all' && (p.warehouseId || state.warehouses[0]?.id) !== whFilter) return false;
+      if (statusFilter !== 'all' && (p.status ?? 'active') !== statusFilter) return false;
+      if (stockAlertFilter === 'low' && p.qty > (p.minStock ?? 10)) return false;
+      if (stockAlertFilter === 'expiring') {
+        if (!p.expiryDate) return false;
+        const diff = Math.ceil((new Date(p.expiryDate).getTime() - todayMs) / 86400000);
+        if (diff > 30) return false;
+      }
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        (p.nameEn ?? '').toLowerCase().includes(q) ||
+        (p.brand ?? '').toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        p.barcode.toLowerCase().includes(q) ||
+        (p.category ?? '').toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => {
+      if (invSort === 'low_stock') return a.qty - b.qty;
+      if (invSort === 'highest_price') return b.price - a.price;
+      if (invSort === 'highest_value') return b.qty * b.cost - a.qty * a.cost;
+      return a.name.localeCompare(b.name, isAr ? 'ar' : 'en');
+    });
 
   // Live profit margin % (Halala-accurate)
   const liveMarginPercent = useMemo(() => {
@@ -380,31 +394,201 @@ export const InventoryScreen: React.FC<ScreenProps> = ({ store }) => {
           <option value="service">{isAr ? 'خدمة' : 'Service'}</option>
         </select>
 
-        <div className="ms-auto flex flex-wrap items-center gap-1.5">
-          {([
-            ['all', isAr ? 'الكل' : 'All'],
-            ['low', isAr ? 'مخزون منخفض' : 'Low Stock'],
-            ['expiring', isAr ? 'منتهي / قريب الانتهاء' : 'Expiring'],
-          ] as const).map(([key, label]) => (
+        <div className="ms-auto flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {([
+              ['all', isAr ? 'الكل' : 'All'],
+              ['low', isAr ? 'مخزون منخفض' : 'Low Stock'],
+              ['expiring', isAr ? 'منتهي / قريب الانتهاء' : 'Expiring'],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setStockAlertFilter(key)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition ${
+                  stockAlertFilter === key
+                    ? 'bg-[#0A3D2C] text-white'
+                    : 'bg-slate-100 dark:bg-[#0A120F] text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#1F332B] bg-slate-50 dark:bg-[#0A120F] text-xs font-bold">
+            <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+            <select
+              value={invSort}
+              onChange={(e) => setInvSort(e.target.value as 'name' | 'low_stock' | 'highest_value' | 'highest_price')}
+              aria-label={isAr ? 'ترتيب الأصناف' : 'Sort products'}
+              className="bg-transparent outline-none cursor-pointer text-xs font-bold"
+            >
+              <option value="name">{isAr ? 'الاسم أ-ي' : 'Name A-Z'}</option>
+              <option value="low_stock">{isAr ? 'الأقل مخزوناً' : 'Lowest Stock'}</option>
+              <option value="highest_value">{isAr ? 'الأعلى قيمة مخزنية' : 'Highest Stock Value'}</option>
+              <option value="highest_price">{isAr ? 'الأعلى سعراً' : 'Highest Price'}</option>
+            </select>
+          </div>
+
+          <div className="flex p-0.5 rounded-xl bg-slate-100 dark:bg-[#0A120F] border border-slate-200 dark:border-[#1F332B]">
             <button
-              key={key}
               type="button"
-              onClick={() => setStockAlertFilter(key)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition ${
-                stockAlertFilter === key
+              onClick={() => setViewMode('table')}
+              title={isAr ? 'عرض جدول' : 'Table View'}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                viewMode === 'table'
                   ? 'bg-[#0A3D2C] text-white'
-                  : 'bg-slate-100 dark:bg-[#0A120F] text-slate-600 dark:text-slate-300'
+                  : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              {label}
+              <List className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{isAr ? 'جدول' : 'Table'}</span>
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => setViewMode('cards')}
+              title={isAr ? 'عرض بطاقات' : 'Cards View'}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                viewMode === 'cards'
+                  ? 'bg-[#0A3D2C] text-white'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{isAr ? 'بطاقات' : 'Cards'}</span>
+            </button>
+          </div>
         </div>
       </div>
 
       {visibleProducts.length === 0 ? (
         <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-10 text-center text-sm text-slate-500">
           {t.noData}
+        </div>
+      ) : viewMode === 'table' ? (
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] overflow-x-auto">
+          <table className="w-full text-xs border-collapse min-w-[900px]">
+            <thead>
+              <tr className="bg-slate-50 dark:bg-[#0A120F] border-b border-slate-200 dark:border-[#1F332B] text-slate-500 font-bold">
+                <th className="p-3 text-start">{t.product}</th>
+                <th className="p-3 text-start">{isAr ? 'الباركود / SKU' : 'SKU / Barcode'}</th>
+                <th className="p-3 text-start">{t.warehouse}</th>
+                <th className="p-3 text-end">{t.qty}</th>
+                <th className="p-3 text-end">{isAr ? 'التكلفة' : 'Cost'}</th>
+                <th className="p-3 text-end">{t.price}</th>
+                <th className="p-3 text-end">{isAr ? 'الهامش' : 'Margin'}</th>
+                <th className="p-3 text-end">{isAr ? 'إجراءات' : 'Actions'}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-[#1F332B]">
+              {visibleProducts.map((p) => {
+                const minThreshold = p.minStock ?? 10;
+                const low = p.qty <= minThreshold && p.status !== 'service';
+                const expiryDiffDays = p.expiryDate
+                  ? Math.ceil((new Date(p.expiryDate).getTime() - todayMs) / 86400000)
+                  : null;
+                const isExpired = expiryDiffDays !== null && expiryDiffDays <= 0;
+                const isExpiringSoon = expiryDiffDays !== null && expiryDiffDays > 0 && expiryDiffDays <= 30;
+                const whName = state.warehouses.find((w) => w.id === p.warehouseId)?.[isAr ? 'nameAr' : 'nameEn'];
+                const marginPct = p.price > 0 ? Math.round(((p.price - p.cost) / p.price) * 1000) / 10 : 0;
+
+                return (
+                  <tr key={p.id} className="hover:bg-slate-50/80 dark:hover:bg-[#192822]/60 transition-colors">
+                    <td className="p-3">
+                      <div className="flex items-center gap-2.5">
+                        <img
+                          src={p.imageBase64 || DEFAULT_PRODUCT_IMAGE}
+                          alt={p.name}
+                          className="w-9 h-9 rounded-lg object-cover border border-slate-200 dark:border-[#1F332B] shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <div className="font-extrabold text-slate-900 dark:text-white truncate max-w-[200px]">
+                            {p.name}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {p.category || (isAr ? 'عام' : 'General')} · {unitLabel(p.unit)}
+                            {isExpired && (
+                              <span className="text-red-600 font-bold ms-1.5">
+                                · {isAr ? 'منتهي الصلاحية' : 'Expired'}
+                              </span>
+                            )}
+                            {isExpiringSoon && (
+                              <span className="text-amber-600 font-bold ms-1.5">
+                                · {isAr ? `ينتهي خلال ${expiryDiffDays}ي` : `Exp ${expiryDiffDays}d`}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="p-3 font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                      <div className="font-bold">{p.sku}</div>
+                      <div className="text-slate-400">{p.barcode}</div>
+                    </td>
+                    <td className="p-3 text-slate-600 dark:text-slate-300">
+                      {whName || '—'}
+                      {p.shelfLocation ? <span className="text-slate-400 ms-1">· {p.shelfLocation}</span> : null}
+                    </td>
+                    <td className="p-3 text-end font-mono font-extrabold tabular-nums">
+                      <span className={low ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'}>
+                        {p.qty}
+                      </span>
+                      {low && <span className="block text-[10px] text-rose-500 font-sans">{t.lowStock}</span>}
+                    </td>
+                    <td className="p-3 text-end font-mono tabular-nums text-slate-500">
+                      {formatCurrency(p.cost, cur, { isAr })}
+                    </td>
+                    <td className="p-3 text-end font-mono font-extrabold tabular-nums text-[#0A3D2C] dark:text-[#C9A227]">
+                      {formatCurrency(p.price, cur, { isAr })}
+                    </td>
+                    <td className="p-3 text-end font-mono font-bold tabular-nums">
+                      <span className={marginPct >= 20 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600'}>
+                        {marginPct}%
+                      </span>
+                    </td>
+                    <td className="p-3">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => actions.addTenStock(p.id)}
+                          className="px-2 py-1 rounded-lg border border-[#0A3D2C] text-[#0A3D2C] dark:border-[#C9A227] dark:text-[#C9A227] text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                        >
+                          +10
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setLedgerProductId(p.id)}
+                          title={isAr ? 'حركة الصنف والربح' : 'Movements & Profit'}
+                          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2C24] cursor-pointer"
+                        >
+                          <History className="w-3.5 h-3.5 text-[#0A3D2C] dark:text-[#C9A227]" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditProductModal(p)}
+                          title={t.edit}
+                          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2C24] cursor-pointer"
+                        >
+                          <Edit2 className="w-3.5 h-3.5 text-slate-500" />
+                        </button>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => actions.deleteProduct(p.id)}
+                            title={t.delete}
+                            className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-red-600" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
