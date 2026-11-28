@@ -204,7 +204,7 @@ export function sanitizeWorkspaceFields(uid: string, state: PersistedState) {
     defaultSalesTaxRate: clampNum(state.settings.defaultSalesTaxRate, 0, 100),
     defaultPurchaseTaxRate: clampNum(state.settings.defaultPurchaseTaxRate, 0, 100),
     autoBackupDaily: Boolean(state.settings.autoBackupDaily),
-    autoCloudSync: state.settings.autoCloudSync ?? true,
+    autoCloudSync: Boolean(state.settings.autoCloudSync ?? true),
     autoSyncIntervalMinutes: clampNum(state.settings.autoSyncIntervalMinutes ?? 0, 0, 1440),
     activePlan: clampNonEmpty(state.activePlan, 40, 'trial'),
     trialStartIso: clampNonEmpty(state.trialStartIso, 64, new Date().toISOString()),
@@ -268,7 +268,7 @@ export function sanitizeWorkspaceFields(uid: string, state: PersistedState) {
   if (state.settings.lastRatesSource && ['live', 'fallback'].includes(state.settings.lastRatesSource)) {
     payload.lastRatesSource = state.settings.lastRatesSource;
   }
-  if (state.settings.logoBase64 && state.settings.logoBase64.length <= 250000) {
+  if (typeof state.settings.logoBase64 === 'string' && state.settings.logoBase64.length > 0 && state.settings.logoBase64.length <= 250000) {
     payload.logoBase64 = state.settings.logoBase64;
   }
   if (state.settings.fiscalLockDate) {
@@ -307,7 +307,7 @@ export function sanitizeWorkspaceFields(uid: string, state: PersistedState) {
   if (state.settings.senderEmail) {
     payload.senderEmail = clampString(state.settings.senderEmail, 160);
   }
-  if (state.subscriptionMeta) {
+  if (state.subscriptionMeta && typeof state.subscriptionMeta === 'object') {
     const sm = state.subscriptionMeta;
     payload.subscriptionMeta = {
       planId: ['free', 'basic', 'pro', 'enterprise'].includes(sm.planId) ? sm.planId : 'pro',
@@ -1449,6 +1449,20 @@ export async function syncStateDiffToFirestore(
     const wsPatch: Record<string, unknown> = { ...nextWs, updatedAt: serverTimestamp() };
     for (const optKey of [
       'city',
+      'lastRatesUpdate',
+      'lastRatesSource',
+      'autoUpdateExchangeRates',
+      'fxAutoIntervalHours',
+      'displayCurrency',
+      'currencyDisplayStyle',
+      'currencyNumberLocale',
+      'currencyDecimalMode',
+      'language',
+      'countryCode',
+      'taxTreatmentDefault',
+      'companyId',
+      'memberUids',
+      'lastBackupDate',
       'logoBase64',
       'fiscalLockDate',
       'defaultBranchId',
@@ -1462,6 +1476,7 @@ export async function syncStateDiffToFirestore(
       'showLogoOnPrint',
       'whatsappTemplate',
       'senderEmail',
+      'subscriptionMeta',
     ]) {
       if (prevWs[optKey] !== undefined && nextWs[optKey] === undefined) {
         wsPatch[optKey] = deleteField();
@@ -1676,8 +1691,10 @@ export async function createWorkspaceInvite(params: {
     workspaceId: params.workspaceId,
     companyName: clampNonEmpty(params.companyName, 160, 'Workspace'),
     email: params.email.trim().toLowerCase(),
-    role: params.role,
-    permissions: params.permissions.slice(0, 40),
+    role: (['owner', 'accountant', 'cashier', 'salesman', 'warehouse'].includes(params.role) ? params.role : 'accountant') as RoleId,
+    permissions: (params.permissions ?? [])
+      .filter((x): x is RouteId => typeof x === 'string' && x.length > 0 && x.length <= 40)
+      .slice(0, 40),
     invitedByUid: params.invitedByUid,
     invitedByEmail: params.invitedByEmail.trim().toLowerCase(),
     status: 'pending',

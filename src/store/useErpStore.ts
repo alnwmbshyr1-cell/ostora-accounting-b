@@ -853,7 +853,7 @@ export function createDemoState(prevSettings?: CompanySettings): PersistedState 
   };
 }
 
-function hydrateState(rawObj: Partial<PersistedState>): PersistedState {
+export function hydrateState(rawObj: Partial<PersistedState>): PersistedState {
   const demo = createDemoState();
   const mergedQuotations = (rawObj.quotations ?? demo.quotations).map((q) => {
     if (q.status === 'sent' && q.validUntil && new Date(q.validUntil) < new Date(new Date().toDateString())) {

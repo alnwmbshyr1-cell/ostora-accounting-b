@@ -1,5 +1,6 @@
 {
   "firestore": {
+    "database": "ai-studio-legendofaccounti-ffd073d6-994d-4bdd-9e46-b029d08a1f8d",
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
