@@ -6,8 +6,11 @@ import {
   Edit2,
   FileSpreadsheet,
   Landmark,
+  LayoutGrid,
+  List,
   Plus,
   Printer,
+  RotateCcw,
   Scale,
   Search,
   Trash2,
@@ -52,6 +55,7 @@ export const BanksScreen: React.FC<ScreenProps> = ({ store }) => {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'bank' | 'cash'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'closed'>('all');
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [formError, setFormError] = useState('');
 
   const [accountModal, setAccountModal] = useState<{ open: boolean; editId?: string }>({ open: false });
@@ -338,10 +342,168 @@ export const BanksScreen: React.FC<ScreenProps> = ({ store }) => {
           <option value="active">{isAr ? 'نشط' : 'Active'}</option>
           <option value="closed">{isAr ? 'مغلق' : 'Closed'}</option>
         </select>
+        <div className="flex p-0.5 rounded-xl bg-slate-50 dark:bg-[#0A120F] border border-slate-200 dark:border-[#1F332B]">
+          <button
+            type="button"
+            onClick={() => setViewMode('cards')}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+              viewMode === 'cards' ? 'bg-[#0A3D2C] text-white' : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{isAr ? 'بطاقات' : 'Cards'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('table')}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+              viewMode === 'table' ? 'bg-[#0A3D2C] text-white' : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <List className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{isAr ? 'جدول' : 'Table'}</span>
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {visibleBanks.map((b) => {
+      {visibleBanks.length === 0 ? (
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-10 text-center space-y-3">
+          <p className="text-sm font-bold text-slate-500">
+            {isAr ? 'لا توجد حسابات مطابقة لمعايير البحث أو التصفية' : 'No bank or cash accounts match the current filters'}
+          </p>
+          {(search || typeFilter !== 'all' || statusFilter !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setTypeFilter('all');
+                setStatusFilter('all');
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0A3D2C] text-white text-xs font-bold cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{isAr ? 'إعادة ضبط الفلاتر' : 'Reset Filters'}</span>
+            </button>
+          )}
+        </div>
+      ) : viewMode === 'table' ? (
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] overflow-x-auto">
+          <table className="w-full text-xs border-collapse min-w-[820px]">
+            <thead>
+              <tr className="bg-slate-50 dark:bg-[#0A120F] border-b border-slate-200 dark:border-[#1F332B] text-slate-500 font-bold">
+                <th className="p-3 text-start">{isAr ? 'الحساب / البنك' : 'Account / Bank'}</th>
+                <th className="p-3 text-start">{isAr ? 'النوع' : 'Type'}</th>
+                <th className="p-3 text-start">{isAr ? 'رقم الحساب / IBAN' : 'Account / IBAN'}</th>
+                <th className="p-3 text-start">{isAr ? 'الفرع / المسؤول' : 'Branch / Custodian'}</th>
+                <th className="p-3 text-center">{isAr ? 'التسوية' : 'Reconciled'}</th>
+                <th className="p-3 text-end">{isAr ? 'الرصيد الحالي' : 'Balance'}</th>
+                <th className="p-3 text-end">{isAr ? 'إجراءات' : 'Actions'}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-[#1F332B]">
+              {visibleBanks.map((b) => {
+                const accType = b.accountType ?? (b.id === 'cash' ? 'cash' : 'bank');
+                const isCash = accType === 'cash' || b.id === 'cash';
+                const accCur = b.currency ?? cur;
+                const st = b.status ?? 'active';
+                const brName = state.branches.find((br) => br.id === b.branchId)?.[isAr ? 'nameAr' : 'nameEn'];
+                return (
+                  <tr key={b.id} className="hover:bg-slate-50/80 dark:hover:bg-[#192822]/60 transition-colors">
+                    <td className="p-3">
+                      <div className="font-extrabold text-slate-900 dark:text-white">{isAr ? b.nameAr : b.nameEn}</div>
+                      <div className="text-[11px] text-slate-500">{b.bankName || (isAr ? b.nameEn : b.nameAr)}</div>
+                    </td>
+                    <td className="p-3">
+                      <span className="font-bold text-[#0A3D2C] dark:text-[#C9A227]">
+                        {isCash ? (isAr ? 'صندوق نقدي' : 'Cash Box') : (isAr ? 'حساب بنكي' : 'Bank')}
+                      </span>
+                      <span className={`ms-1.5 text-[10px] font-bold ${st === 'active' ? 'text-emerald-600' : 'text-red-500'}`}>
+                        · {st === 'active' ? (isAr ? 'نشط' : 'Active') : (isAr ? 'مغلق' : 'Closed')}
+                      </span>
+                    </td>
+                    <td className="p-3 font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                      <div>{b.accountNumber || '—'}</div>
+                      {b.iban && <div className="text-slate-400">{b.iban}</div>}
+                    </td>
+                    <td className="p-3 text-slate-600 dark:text-slate-300">
+                      <div>{brName || '—'}</div>
+                      {b.custodianName && <div className="text-[11px] text-slate-400">{b.custodianName}</div>}
+                    </td>
+                    <td className="p-3 text-center font-mono text-[11px]">
+                      {b.lastReconciledDate ? (
+                        <span className="text-emerald-600 dark:text-emerald-400 font-bold">{b.lastReconciledDate}</span>
+                      ) : (
+                        <span className="text-slate-400">{isAr ? 'غير مسوّى' : 'Pending'}</span>
+                      )}
+                    </td>
+                    <td className="p-3 text-end font-mono font-extrabold tabular-nums text-[#0A3D2C] dark:text-[#C9A227]">
+                      {formatCurrency(b.balance, accCur, { isAr })}
+                    </td>
+                    <td className="p-3">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setStatementBank(b)}
+                          className="px-2 py-1 rounded-lg border border-slate-200 dark:border-[#1F332B] font-bold cursor-pointer whitespace-nowrap"
+                        >
+                          {isAr ? 'كشف' : 'Stmt'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setReconcileModal({ open: true, bankId: b.id, statementBalance: String(b.balance) })}
+                          className="px-2 py-1 rounded-lg bg-[#0A3D2C] text-white font-bold cursor-pointer whitespace-nowrap"
+                        >
+                          {t.reconcileAccount}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFormError('');
+                            setAccountForm({
+                              accountType: accType,
+                              bankName: b.bankName ?? b.nameAr,
+                              nameAr: b.nameAr,
+                              nameEn: b.nameEn,
+                              accountNumber: b.accountNumber,
+                              iban: b.iban ?? '',
+                              branchId: b.branchId ?? state.branches[0]?.id ?? '',
+                              currency: accCur,
+                              openingBalance: String(b.openingBalance ?? b.balance),
+                              balance: String(b.balance),
+                              custodianName: b.custodianName ?? '',
+                              status: st,
+                            });
+                            setAccountModal({ open: true, editId: b.id });
+                          }}
+                          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2C24] cursor-pointer"
+                          aria-label={t.edit}
+                        >
+                          <Edit2 className="w-3.5 h-3.5 text-slate-500" />
+                        </button>
+                        {b.id !== 'cash' && canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              actions.deleteBankAccount(b.id);
+                              actions.notify(isAr ? 'تم حذف الحساب البنكي' : 'Bank account deleted');
+                            }}
+                            className="p-1.5 rounded-lg hover:bg-red-50 cursor-pointer"
+                            aria-label={t.delete}
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-red-600" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {visibleBanks.map((b) => {
           const accType = b.accountType ?? (b.id === 'cash' ? 'cash' : 'bank');
           const isCash = accType === 'cash' || b.id === 'cash';
           const accCur = b.currency ?? cur;
@@ -478,7 +640,8 @@ export const BanksScreen: React.FC<ScreenProps> = ({ store }) => {
             </div>
           );
         })}
-      </div>
+        </div>
+      )}
 
       {/* Account Statement Modal */}
       {statementBank && (

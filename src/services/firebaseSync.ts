@@ -61,7 +61,7 @@ import {
 } from '../types/erp';
 import { handleFirestoreError, OperationType } from '../utils/firestoreErrors';
 
-const SUBCOLLECTIONS = [
+export const SUBCOLLECTIONS = [
   'invoices',
   'recurringInvoices',
   'returns',
@@ -173,7 +173,7 @@ function sanitizeLineItems(items: Invoice['items'] | undefined) {
   });
 }
 
-function sanitizeWorkspaceFields(uid: string, state: PersistedState) {
+export function sanitizeWorkspaceFields(uid: string, state: PersistedState) {
   const baseCurrency = sanitizeCurrencyCode(state.settings.currency, 'SAR');
   const rawEnabled = state.settings.enabledCurrencies ?? DEFAULT_ENABLED_CURRENCIES;
   const enabledCurrencies = Array.from(
@@ -319,7 +319,7 @@ function sanitizeWorkspaceFields(uid: string, state: PersistedState) {
   return payload;
 }
 
-function sanitizeEntityForWrite(
+export function sanitizeEntityForWrite(
   sub: SubcollectionName,
   uid: string,
   item: unknown,

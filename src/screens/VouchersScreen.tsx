@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Download, Edit2, Layers, MessageCircle, Paperclip, Plus, Printer, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { CheckCircle2, Download, Edit2, Layers, LayoutGrid, List, MessageCircle, Paperclip, Plus, Printer, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { strings } from '../data/translations';
 import { fromHalalas, toHalalas } from '../domain/halala';
 import { Voucher, VoucherType } from '../types/erp';
@@ -20,6 +20,9 @@ export const VouchersScreen: React.FC<ScreenProps> = ({ store, onPrintVoucher, o
   const [vchTab, setVchTab] = useState<VoucherType>('receipt');
   const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'approved' | 'cancelled'>('all');
   const [vchSearch, setVchSearch] = useState('');
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>(() =>
+    typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'table' : 'cards',
+  );
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [vchModal, setVchModal] = useState<{ open: boolean; editId?: string }>({ open: false });
   const [voidModalVoucher, setVoidModalVoucher] = useState<Voucher | null>(null);
@@ -244,9 +247,28 @@ export const VouchersScreen: React.FC<ScreenProps> = ({ store, onPrintVoucher, o
           </button>
         )}
 
+        <div className="flex items-center p-1 bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-xl">
+          <button
+            type="button"
+            onClick={() => setViewMode('table')}
+            title={isAr ? 'عرض جدول' : 'Table view'}
+            className={`p-1.5 rounded-lg cursor-pointer ${viewMode === 'table' ? 'bg-[#0A3D2C] text-white' : 'text-slate-500'}`}
+          >
+            <List className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('cards')}
+            title={isAr ? 'عرض بطاقات' : 'Cards view'}
+            className={`p-1.5 rounded-lg cursor-pointer ${viewMode === 'cards' ? 'bg-[#0A3D2C] text-white' : 'text-slate-500'}`}
+          >
+            <LayoutGrid className="w-4 h-4" />
+          </button>
+        </div>
+
         <button
           onClick={() => openModalForTab(vchTab)}
-          className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0A3D2C] text-white font-bold text-sm cursor-pointer"
+          className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0A3D2C] text-white font-bold text-sm cursor-pointer whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>{t.addVoucher}</span>
@@ -280,8 +302,174 @@ export const VouchersScreen: React.FC<ScreenProps> = ({ store, onPrintVoucher, o
       </div>
 
       {items.length === 0 ? (
-        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-10 text-center text-sm text-slate-500">
-          {t.noData}
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-10 text-center space-y-3">
+          <p className="text-sm font-bold text-slate-500">{t.noData}</p>
+          {(vchSearch || statusFilter !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setVchSearch('');
+                setStatusFilter('all');
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0A3D2C]/10 dark:bg-[#C9A227]/15 text-[#0A3D2C] dark:text-[#C9A227] text-xs font-extrabold cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{isAr ? 'إعادة ضبط الفلاتر' : 'Reset Filters'}</span>
+            </button>
+          )}
+        </div>
+      ) : viewMode === 'table' ? (
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-slate-50 dark:bg-[#0A120F] border-b border-slate-200 dark:border-[#1F332B] text-slate-500">
+                  <th className="py-3 px-4 w-8">
+                    <input
+                      type="checkbox"
+                      checked={items.length > 0 && items.every((v) => selectedIds.includes(v.id))}
+                      onChange={(e) =>
+                        setSelectedIds(e.target.checked ? items.map((v) => v.id) : [])
+                      }
+                      className="w-4 h-4 rounded accent-[#0A3D2C] cursor-pointer"
+                    />
+                  </th>
+                  <th className="text-start py-3 px-3 font-bold">{isAr ? 'السند والتاريخ' : 'Voucher & Date'}</th>
+                  <th className="text-start py-3 px-3 font-bold">{t.partyNameLabel}</th>
+                  <th className="text-start py-3 px-3 font-bold">{t.paymentMethodLabel}</th>
+                  <th className="text-start py-3 px-3 font-bold">{t.reason}</th>
+                  <th className="text-start py-3 px-3 font-bold">{t.status}</th>
+                  <th className="text-end py-3 px-3 font-bold">{t.amount}</th>
+                  <th className="text-end py-3 px-4 font-bold">{t.actions}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-[#1F332B]">
+                {items.map((v) => (
+                  <tr key={v.id} className="hover:bg-slate-50/70 dark:hover:bg-[#0A120F]/50 transition-colors">
+                    <td className="py-3 px-4">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(v.id)}
+                        onChange={() =>
+                          setSelectedIds((prev) =>
+                            prev.includes(v.id) ? prev.filter((x) => x !== v.id) : [...prev, v.id],
+                          )
+                        }
+                        className="w-4 h-4 rounded accent-[#0A3D2C] cursor-pointer"
+                      />
+                    </td>
+                    <td className="py-3 px-3 font-mono whitespace-nowrap">
+                      <span className="font-bold text-[#0A3D2C] dark:text-[#C9A227] block">{v.id}</span>
+                      <span className="text-[11px] text-slate-500">{v.date.slice(0, 10)}</span>
+                    </td>
+                    <td className="py-3 px-3 max-w-[200px]">
+                      <span className="font-bold text-slate-900 dark:text-slate-100 truncate block">{v.partyName}</span>
+                      {v.partyPhone && <span className="text-[11px] font-mono text-slate-500">{v.partyPhone}</span>}
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      <span className="font-medium block">{formatPaymentLabel(v.bankId || v.paymentMethod)}</span>
+                      {v.chequeNumber && (
+                        <span className="text-[10px] font-mono text-amber-600">#{v.chequeNumber}</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-3 max-w-[220px]">
+                      <span className="text-slate-600 dark:text-slate-300 truncate block">{v.reason || '—'}</span>
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      {v.status === 'draft' ? (
+                        <span className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[10px] font-bold">{t.draft}</span>
+                      ) : v.status === 'cancelled' ? (
+                        <span className="px-2 py-0.5 rounded bg-red-500/15 text-red-700 dark:text-red-400 text-[10px] font-bold">{t.cancelled}</span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                          <CheckCircle2 className="w-3 h-3" /> {isAr ? 'معتمد' : 'Approved'}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-3 text-end whitespace-nowrap font-mono tabular-nums">
+                      <span className={`font-extrabold ${v.type === 'receipt' ? 'text-emerald-600' : v.type === 'payment' ? 'text-red-600' : 'text-[#0A3D2C] dark:text-[#C9A227]'}`}>
+                        {formatCurrency(v.amount, cur, { isAr })}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-end whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          onClick={() => onPrintVoucher?.(v)}
+                          title={t.printPdf}
+                          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2C24] cursor-pointer"
+                        >
+                          <Printer className="w-3.5 h-3.5 text-[#0A3D2C] dark:text-[#C9A227]" />
+                        </button>
+                        <a
+                          href={buildWhatsAppLink(
+                            v.partyPhone,
+                            `${v.type === 'receipt' ? t.receiptVoucher : v.type === 'payment' ? t.paymentVoucher : t.journalVoucher} ${v.id}: ${formatCurrency(v.amount, cur, { isAr })} - ${v.reason}`,
+                          )}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={t.whatsapp}
+                          className="p-1.5 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                        </a>
+                        {v.status !== 'draft' && v.status !== 'cancelled' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setVoidReason('');
+                              setVoidModalVoucher(v);
+                            }}
+                            title={isAr ? 'إلغاء (قيد عكسي)' : 'Void & Reverse'}
+                            className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
+                          </button>
+                        )}
+                        <button
+                          onClick={() => {
+                            setFormError('');
+                            setVchForm({
+                              type: v.type,
+                              date: v.date.slice(0, 10),
+                              partyType: v.partyType ?? (v.type === 'receipt' ? 'customer' : 'supplier'),
+                              partyName: v.partyName,
+                              partyPhone: v.partyPhone,
+                              fromAccount: v.fromAccount ?? '',
+                              toAccount: v.toAccount ?? '',
+                              branchId: v.branchId ?? state.branches[0]?.id ?? '',
+                              bankId: v.bankId ?? state.banks[0]?.id ?? 'cash',
+                              costCenter: v.costCenter ?? '',
+                              amount: String(v.amount),
+                              reason: v.reason,
+                              paymentMethod: v.paymentMethod,
+                              chequeNumber: v.chequeNumber ?? '',
+                              chequeDueDate: v.chequeDueDate ?? '',
+                              attachmentBase64: v.attachmentBase64 ?? '',
+                              status: v.status ?? 'approved',
+                            });
+                            setVchModal({ open: true, editId: v.id });
+                          }}
+                          aria-label={t.edit}
+                          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2C24] cursor-pointer"
+                        >
+                          <Edit2 className="w-3.5 h-3.5 text-slate-500" />
+                        </button>
+                        {canDelete && (
+                          <button
+                            onClick={() => actions.deleteVoucher(v.id)}
+                            aria-label={t.delete}
+                            className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-red-600" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

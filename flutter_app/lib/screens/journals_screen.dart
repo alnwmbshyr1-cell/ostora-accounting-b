@@ -212,6 +212,23 @@ class _JournalsScreenState extends State<JournalsScreen> {
           final sumC = draftLines.fold(0.0, (s, l) => s + l.credit);
           final balanced = sumD > 0 && (sumD - sumC).abs() < 0.01;
 
+          void applyTemplate(String desc, String ref, List<_DraftJournalLine> nextLines) {
+            final old = List<_DraftJournalLine>.from(draftLines);
+            setModalState(() {
+              descCtrl.text = desc;
+              refCtrl.text = ref;
+              draftLines
+                ..clear()
+                ..addAll(nextLines);
+              errorMsg = null;
+            });
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              for (final l in old) {
+                l.dispose();
+              }
+            });
+          }
+
           return Padding(
             padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
             child: SingleChildScrollView(
@@ -231,6 +248,68 @@ class _JournalsScreenState extends State<JournalsScreen> {
                     ],
                   ),
                   const SizedBox(height: 10),
+                  if (existing == null) ...[
+                    Text(
+                      AppStrings.t('quick_templates', ar),
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Theme.of(context).hintColor),
+                    ),
+                    const SizedBox(height: 6),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          ActionChip(
+                            label: Text(AppStrings.t('tpl_payroll', ar), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                            onPressed: () => applyTemplate(
+                              ar ? 'إثبات رواتب مستحقة نهاية الشهر' : 'Monthly accrued salaries',
+                              'PAYROLL',
+                              [
+                                _DraftJournalLine(account: ar ? '5030 - الرواتب والأجور' : '5030 - Salaries & Wages', debit: 10000, credit: 0),
+                                _DraftJournalLine(account: ar ? '2030 - رواتب مستحقة' : '2030 - Accrued Salaries', debit: 0, credit: 10000),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          ActionChip(
+                            label: Text(AppStrings.t('tpl_depreciation', ar), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                            onPressed: () => applyTemplate(
+                              ar ? 'قيد إهلاك الأصول الثابتة الشهري' : 'Monthly fixed assets depreciation',
+                              'DEP',
+                              [
+                                _DraftJournalLine(account: ar ? '5060 - مصروف الإهلاك' : '5060 - Depreciation Expense', debit: 2500, credit: 0),
+                                _DraftJournalLine(account: ar ? '1090 - مجمع الإهلاك' : '1090 - Accumulated Depreciation', debit: 0, credit: 2500),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          ActionChip(
+                            label: Text(AppStrings.t('tpl_prepaid', ar), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                            onPressed: () => applyTemplate(
+                              ar ? 'إطفاء مصروف الإيجار المدفوع مقدماً' : 'Prepaid rent amortization',
+                              'PREPAID',
+                              [
+                                _DraftJournalLine(account: ar ? '5040 - مصروف الإيجار' : '5040 - Rent Expense', debit: 5000, credit: 0),
+                                _DraftJournalLine(account: ar ? '1060 - مصروفات مدفوعة مقدماً' : '1060 - Prepaid Expenses', debit: 0, credit: 5000),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          ActionChip(
+                            label: Text(AppStrings.t('tpl_capital', ar), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                            onPressed: () => applyTemplate(
+                              ar ? 'إيداع زيادة رأس المال في البنك' : 'Owner capital injection to bank',
+                              'CAP',
+                              [
+                                _DraftJournalLine(account: ar ? '1010 - النقدية والبنوك' : '1010 - Cash & Banks', debit: 50000, credit: 0),
+                                _DraftJournalLine(account: ar ? '3010 - رأس المال' : '3010 - Owner Capital', debit: 0, credit: 50000),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   Row(
                     children: [
                       Expanded(flex: 2, child: TextField(controller: descCtrl, decoration: InputDecoration(labelText: AppStrings.t('reason', ar)))),

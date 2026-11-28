@@ -673,3 +673,52 @@ export function buildDepreciationJournal(params: {
   };
 }
 
+export interface PayrollBatchSummary {
+  eligibleCount: number;
+  eligibleIds: string[];
+  grossTotal: number;
+  allowancesTotal: number;
+  deductionsTotal: number;
+  netTotal: number;
+}
+
+export function computePayrollBatchSummary(
+  employees: Array<{
+    id: string;
+    salary: number;
+    allowances?: number;
+    deductions?: number;
+    status?: 'active' | 'on_leave' | 'terminated';
+  }>,
+): PayrollBatchSummary {
+  let baseH = 0;
+  let allowH = 0;
+  let dedH = 0;
+  let netH = 0;
+  const eligibleIds: string[] = [];
+
+  for (const emp of employees) {
+    if ((emp.status ?? 'active') !== 'active') continue;
+    const sH = Math.max(0, toHalalas(emp.salary));
+    const aH = Math.max(0, toHalalas(emp.allowances ?? 0));
+    const dH = Math.max(0, toHalalas(emp.deductions ?? 0));
+    const empNetH = Math.max(0, sH + aH - dH);
+    if (empNetH <= 0) continue;
+    eligibleIds.push(emp.id);
+    baseH += sH;
+    allowH += aH;
+    dedH += dH;
+    netH += empNetH;
+  }
+
+  return {
+    eligibleCount: eligibleIds.length,
+    eligibleIds,
+    grossTotal: fromHalalas(baseH + allowH),
+    allowancesTotal: fromHalalas(allowH),
+    deductionsTotal: fromHalalas(dedH),
+    netTotal: fromHalalas(netH),
+  };
+}
+
+

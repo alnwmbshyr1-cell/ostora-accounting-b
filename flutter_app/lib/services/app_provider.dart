@@ -806,6 +806,82 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<double> payAllSalaries() async {
+    final eligible = employees.where((e) => e.salary > 0).toList();
+    if (eligible.isEmpty) return 0.0;
+    final now = DateTime.now();
+    final total = eligible.fold(0.0, (s, e) => s + e.salary);
+    employees = employees
+        .map((e) => e.salary > 0
+            ? Employee(
+                id: e.id,
+                name: e.name,
+                role: e.role,
+                phone: e.phone,
+                salary: e.salary,
+                lastPaidDate: now,
+              )
+            : e)
+        .toList();
+    final bIdx = banks.isNotEmpty ? 0 : -1;
+    final bankId = bIdx != -1 ? banks[bIdx].id : 'alrajhi';
+    final bankLabel = bIdx != -1
+        ? (isAr ? banks[bIdx].nameAr : banks[bIdx].nameEn)
+        : (isAr ? 'النقدية والبنوك' : 'Cash & Banks');
+    if (bIdx != -1) {
+      final b = banks[bIdx];
+      banks[bIdx] = BankAccount(
+        id: b.id,
+        nameAr: b.nameAr,
+        nameEn: b.nameEn,
+        accountNumber: b.accountNumber,
+        balance: (b.balance - total).clamp(0.0, double.infinity),
+      );
+      await _persist('banks', banks);
+    }
+    expenses.insert(
+      0,
+      Expense(
+        id: 'EXP-${now.millisecondsSinceEpoch % 100000}',
+        title: isAr
+            ? 'مسير الرواتب الشهري (${eligible.length} موظف)'
+            : 'Monthly Payroll Batch (${eligible.length} staff)',
+        category: isAr ? 'الرواتب والأجور' : 'Payroll',
+        amount: total,
+        paidFromBankId: bankId,
+        date: now,
+      ),
+    );
+    journals.insert(
+      0,
+      JournalEntry(
+        id: 'JRN-${700 + journals.length + 1}',
+        reference: 'PAY-${now.year}${now.month.toString().padLeft(2, '0')}',
+        description: isAr
+            ? 'قيد صرف مسير الرواتب الشهري (${eligible.length} موظف)'
+            : 'Monthly payroll disbursement (${eligible.length} staff)',
+        date: now,
+        lines: [
+          JournalLine(
+            account: isAr ? '5030 - الرواتب والأجور' : '5030 - Salaries & Wages',
+            debit: total,
+            credit: 0,
+          ),
+          JournalLine(
+            account: '1010 - $bankLabel',
+            debit: 0,
+            credit: total,
+          ),
+        ],
+      ),
+    );
+    await _persist('employees', employees);
+    await _persist('expenses', expenses);
+    await _persist('journals', journals);
+    notifyListeners();
+    return total;
+  }
+
   Future<void> deleteEmployee(String id) async {
     employees.removeWhere((e) => e.id == id);
     await _persist('employees', employees);

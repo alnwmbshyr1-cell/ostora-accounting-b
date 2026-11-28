@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Download, Edit2, FileText, MapPin, Paperclip, Plus, Printer, Search, ShoppingBag, Star, Trash2, Upload, X } from 'lucide-react';
+import { Download, Edit2, FileText, LayoutGrid, List, MapPin, Paperclip, Plus, Printer, RotateCcw, Search, ShoppingBag, Star, Trash2, Upload, X } from 'lucide-react';
 import { DataImportModal } from '../components/DataImportModal';
 import { strings } from '../data/translations';
 import { CurrencyCode, PartyStatus, PaymentMethodType, Supplier, SupplierType } from '../types/erp';
@@ -19,6 +19,9 @@ export const SuppliersScreen: React.FC<ScreenProps> = ({ store, onNavigate }) =>
   const [typeFilter, setTypeFilter] = useState<'all' | SupplierType>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | PartyStatus>('all');
   const [branchFilter, setBranchFilter] = useState<string>('all');
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>(() =>
+    typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'table' : 'cards',
+  );
   const [supModal, setSupModal] = useState<{ open: boolean; editId?: string }>({ open: false });
   const [formSection, setFormSection] = useState<'basic' | 'bank' | 'supply'>('basic');
   const [formError, setFormError] = useState('');
@@ -211,6 +214,28 @@ export const SuppliersScreen: React.FC<ScreenProps> = ({ store, onNavigate }) =>
           <Upload className="w-4 h-4" />
           <span>{t.importDataBtn}</span>
         </button>
+        <div className="flex p-0.5 rounded-xl bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B]">
+          <button
+            type="button"
+            onClick={() => setViewMode('table')}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+              viewMode === 'table' ? 'bg-[#0A3D2C] text-white' : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <List className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{isAr ? 'جدول' : 'Table'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('cards')}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+              viewMode === 'cards' ? 'bg-[#0A3D2C] text-white' : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{isAr ? 'بطاقات' : 'Cards'}</span>
+          </button>
+        </div>
         <button
           onClick={() => {
             setFormError('');
@@ -256,7 +281,7 @@ export const SuppliersScreen: React.FC<ScreenProps> = ({ store, onNavigate }) =>
             });
             setSupModal({ open: true });
           }}
-          className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0A3D2C] text-white font-bold text-sm cursor-pointer"
+          className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0A3D2C] text-white font-bold text-sm cursor-pointer whitespace-nowrap"
         >
           <Plus className="w-4 h-4" />
           <span>{t.addSupplier}</span>
@@ -264,8 +289,154 @@ export const SuppliersScreen: React.FC<ScreenProps> = ({ store, onNavigate }) =>
       </div>
 
       {visibleSuppliers.length === 0 ? (
-        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-10 text-center text-sm text-slate-500">
-          {t.noData}
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-10 text-center space-y-3">
+          <p className="text-sm font-bold text-slate-500">{t.noData}</p>
+          {(supSearch || typeFilter !== 'all' || statusFilter !== 'all' || branchFilter !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSupSearch('');
+                setTypeFilter('all');
+                setStatusFilter('all');
+                setBranchFilter('all');
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0A3D2C] text-white text-xs font-bold cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{isAr ? 'إعادة ضبط الفلاتر' : 'Reset Filters'}</span>
+            </button>
+          )}
+        </div>
+      ) : viewMode === 'table' ? (
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] overflow-x-auto">
+          <table className="w-full text-xs border-collapse min-w-[880px]">
+            <thead>
+              <tr className="bg-slate-50 dark:bg-[#0A120F] border-b border-slate-200 dark:border-[#1F332B] text-slate-500 font-bold">
+                <th className="p-3 text-start">{isAr ? 'المورد / الكود' : 'Supplier / Code'}</th>
+                <th className="p-3 text-start">{t.category}</th>
+                <th className="p-3 text-start">{t.phone}</th>
+                <th className="p-3 text-start">{isAr ? 'البنك / IBAN' : 'Bank / IBAN'}</th>
+                <th className="p-3 text-center">{isAr ? 'التقييم' : 'Rating'}</th>
+                <th className="p-3 text-end">{isAr ? 'المستحقات' : 'Payable'}</th>
+                <th className="p-3 text-end">{isAr ? 'إجراءات' : 'Actions'}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-[#1F332B]">
+              {visibleSuppliers.map((s) => {
+                const supPOs = state.purchaseOrders.filter((po) => po.supplierId === s.id || po.supplierName === s.name);
+                return (
+                  <tr key={s.id} className="hover:bg-slate-50/80 dark:hover:bg-[#192822]/60 transition-colors">
+                    <td className="p-3">
+                      <div className="font-extrabold text-slate-900 dark:text-white">{s.name}</div>
+                      <div className="text-[11px] font-mono text-slate-500">
+                        {s.code || s.id}
+                        {s.supplierType ? ` · ${s.supplierType}` : ''}
+                      </div>
+                    </td>
+                    <td className="p-3 text-slate-600 dark:text-slate-300">
+                      <div>{s.category || '—'}</div>
+                      {s.leadTimeDays !== undefined && (
+                        <div className="text-[11px] font-mono text-slate-400">{s.leadTimeDays}d {isAr ? 'توريد' : 'lead'}</div>
+                      )}
+                    </td>
+                    <td className="p-3 font-mono text-slate-600 dark:text-slate-300">
+                      <div>{s.phone}</div>
+                      {s.city && <div className="text-[11px] font-sans text-slate-400">{s.city}</div>}
+                    </td>
+                    <td className="p-3 font-mono text-[11px] text-slate-500">
+                      <div>{s.bankName || '—'}</div>
+                      {s.iban && <div className="truncate max-w-[170px]">{s.iban}</div>}
+                    </td>
+                    <td className="p-3 text-center font-mono font-bold text-[#C9A227]">
+                      ★ {s.qualityRating ?? 5}/5
+                    </td>
+                    <td className="p-3 text-end font-mono font-extrabold tabular-nums text-red-600">
+                      {formatCurrency(s.payable, s.currency ?? cur, { isAr })}
+                    </td>
+                    <td className="p-3">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setStmtSupplier(s)}
+                          className="px-2 py-1 rounded-lg border border-slate-200 dark:border-[#1F332B] font-bold cursor-pointer whitespace-nowrap"
+                        >
+                          {t.supplierStatement} ({supPOs.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('purchase_orders')}
+                          className="px-2 py-1 rounded-lg bg-[#0A3D2C] text-white font-bold cursor-pointer whitespace-nowrap"
+                        >
+                          {t.createPo}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFormError('');
+                            setFormSection('basic');
+                            setSupForm({
+                              code: s.code ?? s.id,
+                              name: s.name,
+                              companyName: s.companyName ?? '',
+                              contactPerson: s.contactPerson ?? '',
+                              phone: s.phone,
+                              whatsapp: s.whatsapp ?? '',
+                              email: s.email ?? '',
+                              category: s.category,
+                              address: s.address ?? '',
+                              city: s.city ?? '',
+                              country: s.country ?? '',
+                              mapUrl: s.mapUrl ?? '',
+                              supplierType: s.supplierType ?? 'local',
+                              taxNumber: s.taxNumber ?? '',
+                              crNumber: s.crNumber ?? '',
+                              bankAccount: s.bankAccount ?? '',
+                              bankName: s.bankName ?? '',
+                              iban: s.iban ?? '',
+                              openingBalance: String(s.openingBalance ?? 0),
+                              payable: String(s.payable),
+                              creditLimit: s.creditLimit !== undefined ? String(s.creditLimit) : '',
+                              paymentTermDays: String(s.paymentTermDays ?? 30),
+                              preferredPaymentMethod: s.preferredPaymentMethod ?? 'transfer',
+                              currency: s.currency ?? state.settings.currency,
+                              supplyTerms: s.supplyTerms ?? '',
+                              supplierDiscountPercent: String(s.supplierDiscountPercent ?? 0),
+                              leadTimeDays: String(s.leadTimeDays ?? 3),
+                              suppliedItems: s.suppliedItems ?? '',
+                              lastPurchasePrice: s.lastPurchasePrice !== undefined ? String(s.lastPurchasePrice) : '',
+                              qualityRating: s.qualityRating ?? 5,
+                              speedRating: s.speedRating ?? 5,
+                              attachmentBase64: s.attachmentBase64 ?? '',
+                              branchId: s.branchId ?? state.branches[0]?.id ?? '',
+                              repName: s.repName ?? '',
+                              status: s.status ?? 'active',
+                              notes: s.notes ?? '',
+                              contractsNotes: s.contractsNotes ?? '',
+                            });
+                            setSupModal({ open: true, editId: s.id });
+                          }}
+                          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2C24] cursor-pointer"
+                          aria-label={t.edit}
+                        >
+                          <Edit2 className="w-3.5 h-3.5 text-slate-500" />
+                        </button>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => actions.deleteSupplier(s.id)}
+                            className="p-1.5 rounded-lg hover:bg-red-50 cursor-pointer"
+                            aria-label={t.delete}
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-red-600" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -705,7 +876,7 @@ export const SuppliersScreen: React.FC<ScreenProps> = ({ store, onNavigate }) =>
                 <button onClick={() => setStmtSupplier(null)} className="p-1 cursor-pointer"><X className="w-4 h-4" /></button>
               </div>
             </div>
-            <div className="max-h-72 overflow-y-auto">
+            <div className="max-h-72 overflow-y-auto space-y-3">
               <table className="w-full text-xs">
                 <thead className="bg-slate-50 dark:bg-[#0A120F]">
                   <tr>
@@ -723,9 +894,24 @@ export const SuppliersScreen: React.FC<ScreenProps> = ({ store, onNavigate }) =>
                       <tr key={p.id}>
                         <td className="p-2 font-mono">{p.date.slice(0, 10)}</td>
                         <td className="p-2">{p.id} · {p.productName}</td>
-                        <td className="p-2 text-end font-mono">{p.quantity}</td>
-                        <td className="p-2 text-end font-mono">{formatCurrency(p.unitCost, cur, { isAr })}</td>
-                        <td className="p-2 text-end font-mono font-bold">{formatCurrency(p.total, cur, { isAr })}</td>
+                        <td className="p-2 text-end font-mono tabular-nums">{p.quantity}</td>
+                        <td className="p-2 text-end font-mono tabular-nums">{formatCurrency(p.unitCost, cur, { isAr })}</td>
+                        <td className="p-2 text-end font-mono font-bold tabular-nums">{formatCurrency(p.total, cur, { isAr })}</td>
+                      </tr>
+                    ))}
+                  {state.vouchers
+                    .filter((v) => v.status !== 'cancelled' && v.type === 'payment' && v.partyName === stmtSupplier.name)
+                    .map((v) => (
+                      <tr key={v.id} className="bg-emerald-50/40 dark:bg-emerald-950/15">
+                        <td className="p-2 font-mono">{v.date.slice(0, 10)}</td>
+                        <td className="p-2 font-bold text-emerald-700 dark:text-emerald-400">
+                          {v.id} · {isAr ? 'سند صرف سداد' : 'Payment Voucher'}{v.reason ? ` (${v.reason})` : ''}
+                        </td>
+                        <td className="p-2 text-end font-mono">—</td>
+                        <td className="p-2 text-end font-mono">—</td>
+                        <td className="p-2 text-end font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                          -{formatCurrency(v.amount, cur, { isAr })}
+                        </td>
                       </tr>
                     ))}
                 </tbody>

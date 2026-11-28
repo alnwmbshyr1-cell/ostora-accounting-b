@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { BookOpen, Download, Edit2, Paperclip, Plus, Scale, Search, Trash2, X } from 'lucide-react';
+import { BookOpen, Download, Edit2, Paperclip, Plus, Printer, RotateCcw, Scale, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { strings } from '../data/translations';
 import { computeAccountLedger, computeTrialBalanceFromJournals } from '../domain/accounting';
 import { fromHalalas, toHalalas } from '../domain/halala';
-import { JournalLine } from '../types/erp';
+import { JournalEntry, JournalLine } from '../types/erp';
 import { formatCurrency, formatCurrencyNumber } from '../utils/currencies';
 import { downloadTextFile } from '../utils/export';
 import { compressImageToBase64 } from '../utils/image';
@@ -22,6 +22,7 @@ export const JournalsScreen: React.FC<ScreenProps> = ({ store }) => {
   const [costCenterFilter, setCostCenterFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'draft'>('all');
   const [ledgerFilter, setLedgerFilter] = useState('');
+  const [printEntry, setPrintEntry] = useState<JournalEntry | null>(null);
   const [jrnModal, setJrnModal] = useState<{ open: boolean; editId?: string }>({ open: false });
   const [jrnForm, setJrnForm] = useState({
     date: new Date().toISOString().slice(0, 10),
@@ -263,6 +264,14 @@ export const JournalsScreen: React.FC<ScreenProps> = ({ store }) => {
                 </option>
               ))}
             </select>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0A3D2C] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>{t.printPdf}</span>
+            </button>
           </div>
 
           <div className="overflow-x-auto">
@@ -301,8 +310,23 @@ export const JournalsScreen: React.FC<ScreenProps> = ({ store }) => {
       ) : (
         <div className="space-y-3">
           {visibleJournals.length === 0 ? (
-            <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-10 text-center text-sm text-slate-500">
-              {t.noData}
+            <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-10 text-center space-y-3">
+              <p className="text-sm font-bold text-slate-500">{t.noData}</p>
+              {(entrySearch || typeFilter !== 'all' || costCenterFilter || statusFilter !== 'all') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEntrySearch('');
+                    setTypeFilter('all');
+                    setCostCenterFilter('');
+                    setStatusFilter('all');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0A3D2C] text-white text-xs font-bold cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{isAr ? 'إعادة ضبط الفلاتر' : 'Reset Filters'}</span>
+                </button>
+              )}
             </div>
           ) : (
             visibleJournals.map((j) => {
@@ -334,6 +358,14 @@ export const JournalsScreen: React.FC<ScreenProps> = ({ store }) => {
                       <h4 className="font-extrabold text-base mt-0.5">{j.description}</h4>
                     </div>
                     <div className="flex gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setPrintEntry(j)}
+                        aria-label={t.printPdf}
+                        className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2C24] cursor-pointer"
+                      >
+                        <Printer className="w-4 h-4 text-[#0A3D2C] dark:text-[#C9A227]" />
+                      </button>
                       <button
                         onClick={() => {
                           setJrnError('');
@@ -415,6 +447,68 @@ export const JournalsScreen: React.FC<ScreenProps> = ({ store }) => {
                 + {t.addItem}
               </button>
             </div>
+
+            {!jrnModal.editId && (
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#0A120F] border border-slate-200 dark:border-[#1F332B] space-y-1.5">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#0A3D2C] dark:text-[#C9A227]">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{isAr ? 'قوالب قيود محاسبية جاهزة:' : 'Quick Accounting Templates:'}</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    {
+                      label: isAr ? 'قيد رواتب مستحقة' : 'Accrued Payroll',
+                      desc: isAr ? 'استحقاق رواتب شهرية' : 'Monthly Payroll Accrual',
+                      ref: 'PAYROLL',
+                      lines: [
+                        { account: '5030 - الرواتب والأجور', debit: '10000', credit: '0', description: isAr ? 'مصروف الرواتب' : 'Salaries Expense' },
+                        { account: '2030 - رواتب ومستحقات موظفين', debit: '0', credit: '10000', description: isAr ? 'رواتب مستحقة الدفع' : 'Accrued Salaries Payable' },
+                      ],
+                    },
+                    {
+                      label: isAr ? 'إهلاك أصول ثابتة' : 'Depreciation',
+                      desc: isAr ? 'قيد إهلاك شهري للأصول الثابتة' : 'Monthly Fixed Asset Depreciation',
+                      ref: 'DEPR',
+                      lines: [
+                        { account: '5050 - مصروف الإهلاك', debit: '1500', credit: '0', description: isAr ? 'قسط الإهلاك الدوري' : 'Depreciation Expense' },
+                        { account: '1055 - مجمع إهلاك الأصول الثابتة', debit: '0', credit: '1500', description: isAr ? 'مجمع الإهلاك المتراكم' : 'Accumulated Depreciation' },
+                      ],
+                    },
+                    {
+                      label: isAr ? 'إطفاء مصروف مقدم' : 'Prepaid Amortization',
+                      desc: isAr ? 'تسوية جزء من الإيجار المدفوع مقدماً' : 'Prepaid Rent Amortization',
+                      ref: 'PREPAID',
+                      lines: [
+                        { account: '5010 - مصروفات إيجار', debit: '2000', credit: '0', description: isAr ? 'حصة الفترة من الإيجار' : 'Period Rent Expense' },
+                        { account: '1040 - مصروفات مدفوعة مقدماً', debit: '0', credit: '2000', description: isAr ? 'إطفاء المصروف المقدم' : 'Prepaid Expense Amortization' },
+                      ],
+                    },
+                    {
+                      label: isAr ? 'ضخ رأس مال' : 'Capital Injection',
+                      desc: isAr ? 'زيادة رأس مال المنشأة نقداً/بنكياً' : 'Owner Capital Injection',
+                      ref: 'CAPITAL',
+                      lines: [
+                        { account: '1010 - النقدية والبنوك', debit: '50000', credit: '0', description: isAr ? 'إيداع بنكي' : 'Bank Deposit' },
+                        { account: '3010 - رأس المال', debit: '0', credit: '50000', description: isAr ? 'حصة المالك' : 'Owner Capital' },
+                      ],
+                    },
+                  ].map((tpl) => (
+                    <button
+                      key={tpl.ref}
+                      type="button"
+                      onClick={() => {
+                        setJrnError('');
+                        setJrnForm((f) => ({ ...f, description: tpl.desc, reference: tpl.ref }));
+                        setJrnLines(tpl.lines);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] hover:border-[#0A3D2C] dark:hover:border-[#C9A227] text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                    >
+                      {tpl.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <div>
@@ -628,6 +722,78 @@ export const JournalsScreen: React.FC<ScreenProps> = ({ store }) => {
                 {t.save}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {printEntry && (
+        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4 print-modal-root">
+          <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] max-w-2xl w-full p-6 space-y-4 print-modal-card">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-[#1F332B] pb-3">
+              <div>
+                <p className="text-xs font-bold text-[#C9A227]">{state.settings.companyName}</p>
+                <h3 className="text-lg font-extrabold">
+                  {isAr ? `سند قيد يومية رقم ${printEntry.id}` : `Journal Voucher ${printEntry.id}`}
+                </h3>
+                <p className="text-xs font-mono text-slate-500">
+                  {printEntry.date.slice(0, 10)} · Ref: {printEntry.reference}
+                  {printEntry.costCenter ? ` · ${printEntry.costCenter}` : ''}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 no-print">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0A3D2C] text-white text-xs font-bold cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>{t.printPdf}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPrintEntry(null)}
+                  className="p-1.5 rounded-xl border border-slate-200 dark:border-[#1F332B] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <p className="text-sm font-bold">{printEntry.description}</p>
+            <table className="w-full text-xs border border-slate-200 dark:border-[#1F332B]">
+              <thead className="bg-slate-50 dark:bg-[#0A120F]">
+                <tr>
+                  <th className="p-2.5 text-start">{t.account}</th>
+                  <th className="p-2.5 text-start">{isAr ? 'البيان' : 'Memo'}</th>
+                  <th className="p-2.5 text-end">{t.debit}</th>
+                  <th className="p-2.5 text-end">{t.credit}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-[#1F332B]">
+                {printEntry.lines.map((l, idx) => (
+                  <tr key={idx}>
+                    <td className="p-2.5 font-bold">{l.account}</td>
+                    <td className="p-2.5 text-slate-500">{l.description || '—'}</td>
+                    <td className="p-2.5 text-end font-mono tabular-nums">
+                      {l.debit > 0 ? formatCurrency(l.debit, cur, { isAr }) : '—'}
+                    </td>
+                    <td className="p-2.5 text-end font-mono tabular-nums">
+                      {l.credit > 0 ? formatCurrency(l.credit, cur, { isAr }) : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="bg-slate-50 dark:bg-[#0A120F] font-extrabold font-mono tabular-nums">
+                <tr>
+                  <td colSpan={2} className="p-2.5 text-start">{t.total}</td>
+                  <td className="p-2.5 text-end text-emerald-700 dark:text-emerald-400">
+                    {formatCurrency(fromHalalas(printEntry.lines.reduce((s, l) => s + toHalalas(l.debit), 0)), cur, { isAr })}
+                  </td>
+                  <td className="p-2.5 text-end text-rose-600">
+                    {formatCurrency(fromHalalas(printEntry.lines.reduce((s, l) => s + toHalalas(l.credit), 0)), cur, { isAr })}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
           </div>
         </div>
       )}

@@ -4,9 +4,12 @@ import {
   Download,
   Edit2,
   FileImage,
+  LayoutGrid,
+  List,
   Plus,
   RefreshCw,
   Repeat,
+  RotateCcw,
   Search,
   Trash2,
   Upload,
@@ -44,6 +47,9 @@ export const ExpensesScreen: React.FC<ScreenProps> = ({ store }) => {
   const [branchFilter, setBranchFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState<'all' | ExpenseType>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | ExpenseStatus>('all');
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>(() =>
+    typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'table' : 'cards',
+  );
   const [expModal, setExpModal] = useState<{ open: boolean; editId?: string }>({ open: false });
   const [refreshingFx, setRefreshingFx] = useState(false);
   const [formError, setFormError] = useState('');
@@ -272,6 +278,24 @@ export const ExpensesScreen: React.FC<ScreenProps> = ({ store }) => {
           <Download className="w-4 h-4" />
           <span>{t.exportCsv}</span>
         </button>
+        <div className="flex items-center p-1 bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-xl">
+          <button
+            type="button"
+            onClick={() => setViewMode('table')}
+            title={isAr ? 'عرض جدول' : 'Table view'}
+            className={`p-1.5 rounded-lg cursor-pointer ${viewMode === 'table' ? 'bg-[#0A3D2C] text-white' : 'text-slate-500'}`}
+          >
+            <List className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('cards')}
+            title={isAr ? 'عرض بطاقات' : 'Cards view'}
+            className={`p-1.5 rounded-lg cursor-pointer ${viewMode === 'cards' ? 'bg-[#0A3D2C] text-white' : 'text-slate-500'}`}
+          >
+            <LayoutGrid className="w-4 h-4" />
+          </button>
+        </div>
         <button
           onClick={() => {
             setFormError('');
@@ -300,7 +324,7 @@ export const ExpensesScreen: React.FC<ScreenProps> = ({ store }) => {
             });
             setExpModal({ open: true });
           }}
-          className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0A3D2C] text-white font-bold text-sm cursor-pointer"
+          className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0A3D2C] text-white font-bold text-sm cursor-pointer whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4 text-[#C9A227]" />
           <span>{t.addExpense}</span>
@@ -396,111 +420,240 @@ export const ExpensesScreen: React.FC<ScreenProps> = ({ store }) => {
         )}
       </div>
 
-      <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] divide-y divide-slate-100 dark:divide-[#1F332B]">
+      <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] overflow-hidden">
         {visibleExpenses.length === 0 ? (
-          <p className="p-10 text-center text-sm text-slate-500">{t.noData}</p>
+          <div className="p-10 text-center space-y-3">
+            <p className="text-sm font-bold text-slate-500">{t.noData}</p>
+            {(expSearch || catFilter !== 'all' || branchFilter !== 'all' || typeFilter !== 'all' || statusFilter !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setExpSearch('');
+                  setCatFilter('all');
+                  setBranchFilter('all');
+                  setTypeFilter('all');
+                  setStatusFilter('all');
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0A3D2C]/10 dark:bg-[#C9A227]/15 text-[#0A3D2C] dark:text-[#C9A227] text-xs font-extrabold cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{isAr ? 'إعادة ضبط الفلاتر' : 'Reset Filters'}</span>
+              </button>
+            )}
+          </div>
+        ) : viewMode === 'table' ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-slate-50 dark:bg-[#0A120F] border-b border-slate-200 dark:border-[#1F332B] text-slate-500">
+                  <th className="text-start py-3 px-4 font-bold">{isAr ? 'المرجع والتاريخ' : 'Ref / Date'}</th>
+                  <th className="text-start py-3 px-3 font-bold">{isAr ? 'البيان والمستفيد' : 'Title & Beneficiary'}</th>
+                  <th className="text-start py-3 px-3 font-bold">{isAr ? 'التصنيف والنوع' : 'Category & Type'}</th>
+                  <th className="text-start py-3 px-3 font-bold">{isAr ? 'الحساب / الفرع' : 'Account / Branch'}</th>
+                  <th className="text-start py-3 px-3 font-bold">{t.status}</th>
+                  <th className="text-end py-3 px-3 font-bold">{t.amount}</th>
+                  <th className="text-end py-3 px-4 font-bold">{t.actions}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-[#1F332B]">
+                {visibleExpenses.map((e) => {
+                  const st = statusBadge(e.status);
+                  const expCur = e.currency ?? cur;
+                  const brName = state.branches.find((b) => b.id === e.branchId)?.[isAr ? 'nameAr' : 'nameEn'];
+                  return (
+                    <tr key={e.id} className="hover:bg-slate-50/70 dark:hover:bg-[#0A120F]/50 transition-colors">
+                      <td className="py-3 px-4 font-mono whitespace-nowrap">
+                        <span className="font-bold text-[#C9A227] block">{e.expenseNumber ?? e.id}</span>
+                        <span className="text-[11px] text-slate-500">{e.date.slice(0, 10)}</span>
+                      </td>
+                      <td className="py-3 px-3 max-w-[240px]">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-slate-900 dark:text-slate-100 truncate">{e.title}</span>
+                          {e.isRecurringMonthly && <Repeat className="w-3 h-3 text-[#C9A227] shrink-0" />}
+                          {e.attachmentBase64 && <FileImage className="w-3 h-3 text-emerald-600 shrink-0" />}
+                        </div>
+                        <span className="text-[11px] text-slate-500 truncate block">
+                          {e.beneficiary || '—'}{e.costCenter ? ` · ${e.costCenter}` : ''}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className="font-bold block">{e.category}</span>
+                        <span className="text-[11px] text-slate-500">{expenseTypeLabel(e.expenseType)}</span>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className="font-medium block">{bankLabel(e.paidFromBankId)}</span>
+                        <span className="text-[11px] text-slate-500">{brName ?? '—'}</span>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${st.cls}`}>{st.label}</span>
+                        {(e.vatInput ?? 0) > 0 && (
+                          <span className="block text-[10px] font-mono text-teal-700 dark:text-teal-300 mt-0.5 tabular-nums">
+                            {isAr ? 'ض:' : 'VAT:'} {formatCurrency(e.vatInput ?? 0, expCur, { isAr })}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 text-end whitespace-nowrap font-mono tabular-nums">
+                        <span className="font-extrabold text-red-600 block">{formatCurrency(e.amount, expCur, { isAr })}</span>
+                        {expCur !== cur && (
+                          <span className="text-[10px] text-slate-400 block">≈ {formatCurrency(getExpenseBaseAmount(e), cur, { isAr })}</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-end whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            onClick={() => {
+                              setFormError('');
+                              setExpForm({
+                                expenseNumber: e.expenseNumber ?? e.id,
+                                date: e.date.slice(0, 10),
+                                expenseType: e.expenseType ?? 'other',
+                                title: e.title,
+                                category: e.category,
+                                beneficiary: e.beneficiary ?? '',
+                                branchId: e.branchId ?? state.settings.defaultBranchId ?? state.branches[0]?.id ?? '',
+                                costCenter: e.costCenter ?? 'CC-MAIN',
+                                amount: String(e.amount),
+                                taxRate: String(e.taxRate ?? defaultPurchaseTaxRate),
+                                taxTreatment: e.taxTreatment ?? 'standard',
+                                vatInput: e.vatInput !== undefined ? String(e.vatInput) : '',
+                                currency: expCur,
+                                exchangeRate: String(e.exchangeRate ?? (expCur === cur ? 1 : ratesMap[expCur] ?? 1)),
+                                paymentMethod: e.paymentMethod ?? 'cash',
+                                paidFromBankId: e.paidFromBankId || state.banks[0]?.id || 'cash',
+                                status: e.status ?? 'paid',
+                                attachmentBase64: e.attachmentBase64 ?? '',
+                                notes: e.notes ?? '',
+                                isRecurringMonthly: Boolean(e.isRecurringMonthly),
+                                reminderDate: e.reminderDate ?? '',
+                              });
+                              setExpModal({ open: true, editId: e.id });
+                            }}
+                            aria-label={t.edit}
+                            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2C24] cursor-pointer"
+                          >
+                            <Edit2 className="w-3.5 h-3.5 text-slate-500" />
+                          </button>
+                          {canDelete && (
+                            <button
+                              onClick={() => actions.deleteExpense(e.id)}
+                              aria-label={t.delete}
+                              className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 text-red-600" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         ) : (
-          visibleExpenses.map((e) => {
-            const st = statusBadge(e.status);
-            const expCur = e.currency ?? cur;
-            const brName = state.branches.find((b) => b.id === e.branchId)?.[isAr ? 'nameAr' : 'nameEn'];
-            return (
-              <div key={e.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[10px] font-mono font-bold text-[#C9A227]">{e.expenseNumber ?? e.id}</span>
-                    <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${st.cls}`}>{st.label}</span>
-                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-[#0A120F] text-slate-600 dark:text-slate-300">
-                      {expenseTypeLabel(e.expenseType)}
-                    </span>
-                    {e.isRecurringMonthly && (
-                      <span className="text-[10px] text-[#0A3D2C] dark:text-[#C9A227] font-bold flex items-center gap-0.5">
-                        <Repeat className="w-3 h-3" /> {isAr ? 'شهري' : 'Monthly'}
+          <div className="divide-y divide-slate-100 dark:divide-[#1F332B]">
+            {visibleExpenses.map((e) => {
+              const st = statusBadge(e.status);
+              const expCur = e.currency ?? cur;
+              const brName = state.branches.find((b) => b.id === e.branchId)?.[isAr ? 'nameAr' : 'nameEn'];
+              return (
+                <div key={e.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[10px] font-mono font-bold text-[#C9A227]">{e.expenseNumber ?? e.id}</span>
+                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${st.cls}`}>{st.label}</span>
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-[#0A120F] text-slate-600 dark:text-slate-300">
+                        {expenseTypeLabel(e.expenseType)}
                       </span>
-                    )}
-                    {e.reminderDate && (
-                      <span className="text-[10px] text-amber-600 font-mono flex items-center gap-0.5">
-                        <Bell className="w-3 h-3" /> {e.reminderDate}
-                      </span>
-                    )}
-                    {e.attachmentBase64 && (
-                      <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5">
-                        <FileImage className="w-3 h-3" /> {isAr ? 'مرفق' : 'Receipt'}
-                      </span>
-                    )}
-                    {(e.vatInput ?? 0) > 0 && (
-                      <span className="px-1.5 py-0.5 rounded bg-teal-500/10 text-teal-700 dark:text-teal-300 text-[10px] font-mono font-bold">
-                        {isAr ? 'ضريبة مدخلات:' : 'Input VAT:'} {formatCurrency(e.vatInput ?? 0, expCur, { isAr })}
-                      </span>
-                    )}
+                      {e.isRecurringMonthly && (
+                        <span className="text-[10px] text-[#0A3D2C] dark:text-[#C9A227] font-bold flex items-center gap-0.5">
+                          <Repeat className="w-3 h-3" /> {isAr ? 'شهري' : 'Monthly'}
+                        </span>
+                      )}
+                      {e.reminderDate && (
+                        <span className="text-[10px] text-amber-600 font-mono flex items-center gap-0.5">
+                          <Bell className="w-3 h-3" /> {e.reminderDate}
+                        </span>
+                      )}
+                      {e.attachmentBase64 && (
+                        <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5">
+                          <FileImage className="w-3 h-3" /> {isAr ? 'مرفق' : 'Receipt'}
+                        </span>
+                      )}
+                      {(e.vatInput ?? 0) > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-teal-500/10 text-teal-700 dark:text-teal-300 text-[10px] font-mono font-bold">
+                          {isAr ? 'ضريبة مدخلات:' : 'Input VAT:'} {formatCurrency(e.vatInput ?? 0, expCur, { isAr })}
+                        </span>
+                      )}
+                    </div>
+                    <h4 className="font-bold text-sm truncate">{e.title}</h4>
+                    <p className="text-xs text-slate-500">
+                      {e.category}
+                      {e.beneficiary ? ` · ${e.beneficiary}` : ''}
+                      {` · ${bankLabel(e.paidFromBankId)}`}
+                      {brName ? ` · ${brName}` : ''}
+                      {e.costCenter ? ` · ${e.costCenter}` : ''}
+                      {` · ${new Date(e.date).toLocaleDateString()}`}
+                    </p>
                   </div>
-                  <h4 className="font-bold text-sm truncate">{e.title}</h4>
-                  <p className="text-xs text-slate-500">
-                    {e.category}
-                    {e.beneficiary ? ` · ${e.beneficiary}` : ''}
-                    {` · ${bankLabel(e.paidFromBankId)}`}
-                    {brName ? ` · ${brName}` : ''}
-                    {e.costCenter ? ` · ${e.costCenter}` : ''}
-                    {` · ${new Date(e.date).toLocaleDateString()}`}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2.5 shrink-0">
-                  <div className="text-end">
-                    <span className="font-mono font-extrabold text-sm text-red-600 tabular-nums block">
-                      {formatCurrency(e.amount, expCur, { isAr })}
-                    </span>
-                    {expCur !== cur && (
-                      <span className="text-[10px] font-mono text-slate-400 tabular-nums block">
-                        ≈ {formatCurrency(getExpenseBaseAmount(e), cur, { isAr })}
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <div className="text-end">
+                      <span className="font-mono font-extrabold text-sm text-red-600 tabular-nums block">
+                        {formatCurrency(e.amount, expCur, { isAr })}
                       </span>
-                    )}
-                  </div>
-                  <button
-                    onClick={() => {
-                      setFormError('');
-                      setExpForm({
-                        expenseNumber: e.expenseNumber ?? e.id,
-                        date: e.date.slice(0, 10),
-                        expenseType: e.expenseType ?? 'other',
-                        title: e.title,
-                        category: e.category,
-                        beneficiary: e.beneficiary ?? '',
-                        branchId: e.branchId ?? state.settings.defaultBranchId ?? state.branches[0]?.id ?? '',
-                        costCenter: e.costCenter ?? 'CC-MAIN',
-                        amount: String(e.amount),
-                        taxRate: String(e.taxRate ?? defaultPurchaseTaxRate),
-                        taxTreatment: e.taxTreatment ?? 'standard',
-                        vatInput: e.vatInput !== undefined ? String(e.vatInput) : '',
-                        currency: expCur,
-                        exchangeRate: String(e.exchangeRate ?? (expCur === cur ? 1 : ratesMap[expCur] ?? 1)),
-                        paymentMethod: e.paymentMethod ?? 'cash',
-                        paidFromBankId: e.paidFromBankId || state.banks[0]?.id || 'cash',
-                        status: e.status ?? 'paid',
-                        attachmentBase64: e.attachmentBase64 ?? '',
-                        notes: e.notes ?? '',
-                        isRecurringMonthly: Boolean(e.isRecurringMonthly),
-                        reminderDate: e.reminderDate ?? '',
-                      });
-                      setExpModal({ open: true, editId: e.id });
-                    }}
-                    aria-label={t.edit}
-                    className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2C24] cursor-pointer"
-                  >
-                    <Edit2 className="w-4 h-4 text-slate-500" />
-                  </button>
-                  {canDelete && (
+                      {expCur !== cur && (
+                        <span className="text-[10px] font-mono text-slate-400 tabular-nums block">
+                          ≈ {formatCurrency(getExpenseBaseAmount(e), cur, { isAr })}
+                        </span>
+                      )}
+                    </div>
                     <button
-                      onClick={() => actions.deleteExpense(e.id)}
-                      aria-label={t.delete}
-                      className="p-1.5 rounded-lg hover:bg-red-50 cursor-pointer"
+                      onClick={() => {
+                        setFormError('');
+                        setExpForm({
+                          expenseNumber: e.expenseNumber ?? e.id,
+                          date: e.date.slice(0, 10),
+                          expenseType: e.expenseType ?? 'other',
+                          title: e.title,
+                          category: e.category,
+                          beneficiary: e.beneficiary ?? '',
+                          branchId: e.branchId ?? state.settings.defaultBranchId ?? state.branches[0]?.id ?? '',
+                          costCenter: e.costCenter ?? 'CC-MAIN',
+                          amount: String(e.amount),
+                          taxRate: String(e.taxRate ?? defaultPurchaseTaxRate),
+                          taxTreatment: e.taxTreatment ?? 'standard',
+                          vatInput: e.vatInput !== undefined ? String(e.vatInput) : '',
+                          currency: expCur,
+                          exchangeRate: String(e.exchangeRate ?? (expCur === cur ? 1 : ratesMap[expCur] ?? 1)),
+                          paymentMethod: e.paymentMethod ?? 'cash',
+                          paidFromBankId: e.paidFromBankId || state.banks[0]?.id || 'cash',
+                          status: e.status ?? 'paid',
+                          attachmentBase64: e.attachmentBase64 ?? '',
+                          notes: e.notes ?? '',
+                          isRecurringMonthly: Boolean(e.isRecurringMonthly),
+                          reminderDate: e.reminderDate ?? '',
+                        });
+                        setExpModal({ open: true, editId: e.id });
+                      }}
+                      aria-label={t.edit}
+                      className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2C24] cursor-pointer"
                     >
-                      <Trash2 className="w-4 h-4 text-red-600" />
+                      <Edit2 className="w-4 h-4 text-slate-500" />
                     </button>
-                  )}
+                    {canDelete && (
+                      <button
+                        onClick={() => actions.deleteExpense(e.id)}
+                        aria-label={t.delete}
+                        className="p-1.5 rounded-lg hover:bg-red-50 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4 text-red-600" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })
+              );
+            })}
+          </div>
         )}
       </div>
 

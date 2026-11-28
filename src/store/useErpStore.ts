@@ -10,6 +10,7 @@ import {
   buildVoidReversalJournal,
   computeBankReconciliationDiff,
   computeInvoiceTotalsHalala,
+  computePayrollBatchSummary,
   computeStatementsFromJournals,
   computeUnifiedNetProfit,
   DEFAULT_CHART_OF_ACCOUNTS,
@@ -395,7 +396,7 @@ function runDueRecurringInState(
   };
 }
 
-function createDemoState(prevSettings?: CompanySettings): PersistedState {
+export function createDemoState(prevSettings?: CompanySettings): PersistedState {
   const now = Date.now();
   const isoDaysAgo = (d: number) => new Date(now - d * 86400000).toISOString();
   const isoDaysAhead = (d: number) => new Date(now + d * 86400000).toISOString().slice(0, 10);
@@ -4290,6 +4291,88 @@ export function useErpStore() {
           ],
         };
       });
+    },
+    payAllActiveSalaries: (preferredBankId?: string): { paidCount: number; totalNet: number } => {
+      const nowIso = new Date().toISOString();
+      if (!guardFiscalOpen(nowIso)) return { paidCount: 0, totalNet: 0 };
+      const curState = latestStateRef.current;
+      const summary = computePayrollBatchSummary(curState.employees);
+      if (summary.eligibleCount === 0 || summary.netTotal <= 0) {
+        return { paidCount: 0, totalNet: 0 };
+      }
+      setState((p) => {
+        const s = computePayrollBatchSummary(p.employees);
+        if (s.eligibleCount === 0 || s.netTotal <= 0) return p;
+        const targetBank =
+          (preferredBankId ? p.banks.find((b) => b.id === preferredBankId) : undefined) ??
+          p.banks.find((b) => b.id === 'alrajhi') ??
+          p.banks.find((b) => b.id === 'cash') ??
+          p.banks[0];
+        const bankId = targetBank?.id ?? 'alrajhi';
+        const expId = nextSequentialId('EXP', 900, p.expenses.map((x) => x.id));
+        const netH = toHalalas(s.netTotal);
+        const monthTag = nowIso.slice(0, 7);
+        const newExp: Expense = {
+          id: expId,
+          expenseNumber: `EXP-${new Date().getFullYear()}-${expId.replace(/\D/g, '').padStart(4, '0')}`,
+          title: p.settings.isArabic
+            ? `مسير رواتب شهر ${monthTag} (${s.eligibleCount} موظفين)`
+            : `Monthly Payroll Batch ${monthTag} (${s.eligibleCount} staff)`,
+          category: p.settings.isArabic ? 'الرواتب والأجور' : 'Payroll',
+          expenseType: 'salaries',
+          beneficiary: p.settings.isArabic ? `${s.eligibleCount} موظف نشط` : `${s.eligibleCount} active employees`,
+          amount: s.netTotal,
+          currency: p.settings.currency,
+          exchangeRate: 1,
+          baseAmount: s.netTotal,
+          paymentMethod: targetBank?.accountType === 'cash' ? 'cash' : 'transfer',
+          paidFromBankId: bankId,
+          status: 'paid',
+          date: nowIso,
+          branchId: p.settings.defaultBranchId ?? p.branches[0]?.id,
+        };
+        const autoJournal: JournalEntry = {
+          id: nextSequentialId('JRN', 700, p.journals.map((x) => x.id)),
+          reference: expId,
+          description: p.settings.isArabic
+            ? `صرف مسير الرواتب الشهري (${monthTag}) - ${s.eligibleCount} موظفين`
+            : `Monthly Payroll Run (${monthTag}) - ${s.eligibleCount} staff`,
+          date: nowIso,
+          entryType: 'auto',
+          branchId: p.settings.defaultBranchId ?? p.branches[0]?.id,
+          lines: [
+            { account: '5030 - الرواتب والأجور', debit: s.netTotal, credit: 0 },
+            {
+              account: `1010 - ${targetBank ? (p.settings.isArabic ? targetBank.nameAr : targetBank.nameEn) : bankId}`,
+              debit: 0,
+              credit: s.netTotal,
+            },
+          ],
+        };
+        const eligibleSet = new Set(s.eligibleIds);
+        return {
+          ...p,
+          employees: p.employees.map((e) => (eligibleSet.has(e.id) ? { ...e, lastPaidDate: nowIso } : e)),
+          banks: targetBank
+            ? p.banks.map((b) => (b.id === bankId ? { ...b, balance: fromHalalas(toHalalas(b.balance) - netH) } : b))
+            : p.banks,
+          expenses: [newExp, ...p.expenses],
+          journals: [autoJournal, ...p.journals],
+          auditLogs: [
+            makeAuditEntry(
+              p,
+              actorLabel,
+              'pay',
+              'Payroll',
+              expId,
+              `صرف مسير الرواتب الشهري لـ ${s.eligibleCount} موظفين بإجمالي ${s.netTotal}`,
+              { screenName: 'الموظفون' },
+            ),
+            ...p.auditLogs,
+          ],
+        };
+      });
+      return { paidCount: summary.eligibleCount, totalNet: summary.netTotal };
     },
     deleteEmployee: (id: string) => {
       if (!guardDeleteAllowed()) return;

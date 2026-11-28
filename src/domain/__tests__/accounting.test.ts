@@ -425,4 +425,22 @@ describe('Financial Ratios & Working Capital', () => {
   });
 });
 
+describe('Batch Monthly Payroll Summary', () => {
+  it('computes net payroll across active staff with integer Halala precision and excludes inactive staff', async () => {
+    const { computePayrollBatchSummary } = await import('../accounting');
+    const res = computePayrollBatchSummary([
+      { id: 'E1', salary: 8500.1, allowances: 1200.2, deductions: 0.05, status: 'active' },
+      { id: 'E2', salary: 5800, allowances: 700, deductions: 250, status: 'active' },
+      { id: 'E3', salary: 4000, allowances: 500, deductions: 0, status: 'on_leave' },
+      { id: 'E4', salary: 6000, allowances: 0, deductions: 0, status: 'terminated' },
+    ]);
+    expect(res.eligibleCount).toBe(2);
+    expect(res.eligibleIds).toEqual(['E1', 'E2']);
+    expect(res.allowancesTotal).toBe(1900.2);
+    expect(res.deductionsTotal).toBe(250.05);
+    expect(res.netTotal).toBe(15950.25);
+  });
+});
+
+
 

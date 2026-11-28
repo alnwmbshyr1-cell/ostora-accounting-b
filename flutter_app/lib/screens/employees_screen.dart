@@ -29,6 +29,52 @@ class EmployeesScreen extends StatelessWidget {
                 _kpi(context, AppStrings.t('employees', ar), '${prov.employees.length}', AppTheme.primaryEmerald),
                 const SizedBox(width: 8),
                 _kpi(context, ar ? 'إجمالي الرواتب' : 'Monthly Payroll', '${totalPayroll.toStringAsFixed(0)} $cur', AppTheme.accentGold),
+                if (prov.employees.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(backgroundColor: AppTheme.primaryEmerald),
+                    onPressed: () async {
+                      final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (dCtx) => AlertDialog(
+                          title: Text(AppStrings.t('run_payroll', ar)),
+                          content: Text(
+                            ar
+                                ? 'سيتم صرف رواتب ${prov.employees.length} موظف بإجمالي ${totalPayroll.toStringAsFixed(2)} $cur وتسجيل قيد محاسبي متوازن.'
+                                : 'Disburse salaries for ${prov.employees.length} employees totaling ${totalPayroll.toStringAsFixed(2)} $cur with a balanced journal entry?',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(dCtx, false),
+                              child: Text(AppStrings.t('cancel', ar)),
+                            ),
+                            FilledButton(
+                              style: FilledButton.styleFrom(backgroundColor: AppTheme.primaryEmerald),
+                              onPressed: () => Navigator.pop(dCtx, true),
+                              child: Text(AppStrings.t('run_payroll', ar)),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (ok == true) {
+                        final paid = await prov.payAllSalaries();
+                        if (context.mounted && paid > 0) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                ar
+                                    ? 'تم صرف مسير الرواتب (${paid.toStringAsFixed(2)} $cur)'
+                                    : 'Payroll disbursed (${paid.toStringAsFixed(2)} $cur)',
+                              ),
+                            ),
+                          );
+                        }
+                      }
+                    },
+                    icon: const Icon(Icons.payments_rounded, size: 18),
+                    label: Text(AppStrings.t('run_payroll', ar)),
+                  ),
+                ],
               ],
             ),
           ),

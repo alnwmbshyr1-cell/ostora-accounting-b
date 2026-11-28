@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, CheckCircle2, Download, Edit2, Lock, MessageCircle, Paperclip, Plus, Printer, RotateCcw, Search, Trash2, UserPlus, X } from 'lucide-react';
+import { Check, CheckCircle2, Download, Edit2, LayoutGrid, List, Lock, MessageCircle, Paperclip, Plus, Printer, RotateCcw, Search, Trash2, UserPlus, X } from 'lucide-react';
 import { DEFAULT_PRODUCT_IMAGE } from '../constants/permissions';
 import { strings } from '../data/translations';
 import { computeInvoiceTotalsHalala } from '../domain/accounting';
@@ -24,6 +24,9 @@ export const PurchaseOrdersScreen: React.FC<ScreenProps> = ({ store }) => {
   const [poStatusFilter, setPoStatusFilter] = useState<'all' | PurchaseOrderStatus>('all');
   const [poBranchFilter, setPoBranchFilter] = useState('all');
   const [poProdSearch, setPoProdSearch] = useState('');
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>(() =>
+    typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'table' : 'cards',
+  );
   const [poModal, setPoModal] = useState<{ open: boolean; editId?: string }>({ open: false });
   const [previewPo, setPreviewPo] = useState<PurchaseOrder | null>(null);
   const [voidModalPo, setVoidModalPo] = useState<PurchaseOrder | null>(null);
@@ -260,9 +263,27 @@ export const PurchaseOrdersScreen: React.FC<ScreenProps> = ({ store }) => {
           <Download className="w-4 h-4" />
           <span>{t.exportCsv}</span>
         </button>
+        <div className="flex items-center p-1 bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-xl">
+          <button
+            type="button"
+            onClick={() => setViewMode('table')}
+            title={isAr ? 'عرض جدول' : 'Table view'}
+            className={`p-1.5 rounded-lg cursor-pointer ${viewMode === 'table' ? 'bg-[#0A3D2C] text-white' : 'text-slate-500'}`}
+          >
+            <List className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('cards')}
+            title={isAr ? 'عرض بطاقات' : 'Cards view'}
+            className={`p-1.5 rounded-lg cursor-pointer ${viewMode === 'cards' ? 'bg-[#0A3D2C] text-white' : 'text-slate-500'}`}
+          >
+            <LayoutGrid className="w-4 h-4" />
+          </button>
+        </div>
         <button
           onClick={openCreateModal}
-          className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0A3D2C] text-white font-bold text-sm cursor-pointer"
+          className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0A3D2C] text-white font-bold text-sm cursor-pointer whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>{t.createPo}</span>
@@ -292,8 +313,193 @@ export const PurchaseOrdersScreen: React.FC<ScreenProps> = ({ store }) => {
       </div>
 
       {visibleOrders.length === 0 ? (
-        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-10 text-center text-sm text-slate-500">
-          {t.noData}
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-10 text-center space-y-3">
+          <p className="text-sm font-bold text-slate-500">{t.noData}</p>
+          {(poSearch || poStatusFilter !== 'all' || poBranchFilter !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setPoSearch('');
+                setPoStatusFilter('all');
+                setPoBranchFilter('all');
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0A3D2C]/10 dark:bg-[#C9A227]/15 text-[#0A3D2C] dark:text-[#C9A227] text-xs font-extrabold cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{isAr ? 'إعادة ضبط الفلاتر' : 'Reset Filters'}</span>
+            </button>
+          )}
+        </div>
+      ) : viewMode === 'table' ? (
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-slate-50 dark:bg-[#0A120F] border-b border-slate-200 dark:border-[#1F332B] text-slate-500">
+                  <th className="text-start py-3 px-4 font-bold">{isAr ? 'رقم الأمر والتاريخ' : 'PO# / Date'}</th>
+                  <th className="text-start py-3 px-3 font-bold">{t.suppliers}</th>
+                  <th className="text-start py-3 px-3 font-bold">{isAr ? 'الأصناف' : 'Items'}</th>
+                  <th className="text-start py-3 px-3 font-bold">{t.status}</th>
+                  <th className="text-end py-3 px-3 font-bold">{t.vat}</th>
+                  <th className="text-end py-3 px-3 font-bold">{t.total}</th>
+                  <th className="text-end py-3 px-4 font-bold">{t.actions}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-[#1F332B]">
+                {visibleOrders.map((po) => (
+                  <tr key={po.id} className="hover:bg-slate-50/70 dark:hover:bg-[#0A120F]/50 transition-colors">
+                    <td className="py-3 px-4 font-mono whitespace-nowrap">
+                      <span className="font-bold text-[#0A3D2C] dark:text-[#C9A227] block">{po.id}</span>
+                      <span className="text-[11px] text-slate-500">{po.date.slice(0, 10)}</span>
+                    </td>
+                    <td className="py-3 px-3 max-w-[200px]">
+                      <span className="font-bold text-slate-900 dark:text-slate-100 truncate block">{po.supplierName}</span>
+                      {po.supplierPhone && <span className="text-[11px] font-mono text-slate-500">{po.supplierPhone}</span>}
+                    </td>
+                    <td className="py-3 px-3 max-w-[200px]">
+                      <span className="truncate block">
+                        {po.items && po.items.length > 1
+                          ? `${po.items.length} ${isAr ? 'أصناف' : 'items'} (${po.productName}...)`
+                          : `${po.productName} × ${po.quantity}`}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                          po.status === 'received'
+                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                            : po.status === 'cancelled'
+                            ? 'bg-red-500/15 text-red-700 dark:text-red-400'
+                            : po.status === 'approved'
+                            ? 'bg-blue-500/10 text-blue-700 dark:text-blue-300'
+                            : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                        }`}
+                      >
+                        {po.status === 'received' && <Lock className="w-3 h-3" />}
+                        {poStatusLabel(po.status)}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 text-end whitespace-nowrap font-mono tabular-nums text-slate-500">
+                      {formatCurrency(po.vat ?? 0, cur, { isAr })}
+                    </td>
+                    <td className="py-3 px-3 text-end whitespace-nowrap font-mono tabular-nums font-extrabold text-[#0A3D2C] dark:text-[#C9A227]">
+                      {formatCurrency(po.total, cur, { isAr })}
+                    </td>
+                    <td className="py-3 px-4 text-end whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
+                        {(po.status === 'draft' || po.status === 'ordered') && (
+                          <button
+                            onClick={() => {
+                              actions.updatePurchaseOrderStatus(po.id, 'approved');
+                              actions.notify(isAr ? 'تم اعتماد أمر الشراء' : 'PO Approved');
+                            }}
+                            title={t.approvePo}
+                            className="p-1.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30 cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />
+                          </button>
+                        )}
+                        {po.status !== 'received' && po.status !== 'cancelled' && (
+                          <button
+                            onClick={() => {
+                              actions.receivePurchaseOrder(po.id);
+                              actions.notify(
+                                isAr
+                                  ? 'تم استلام الكمية وتزويد المخزون وتسجيل القيد'
+                                  : 'PO received into stock & journal posted',
+                              );
+                            }}
+                            title={t.receive}
+                            className="px-2 py-1 rounded-lg bg-[#0A3D2C] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>{t.receive}</span>
+                          </button>
+                        )}
+                        <button
+                          onClick={() => setPreviewPo(po)}
+                          title={t.printPdf}
+                          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2C24] cursor-pointer"
+                        >
+                          <Printer className="w-3.5 h-3.5 text-[#0A3D2C] dark:text-[#C9A227]" />
+                        </button>
+                        {po.status !== 'draft' && po.status !== 'cancelled' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setVoidReason('');
+                              setVoidModalPo(po);
+                            }}
+                            title={isAr ? 'إلغاء (قيد عكسي)' : 'Void & Reverse'}
+                            className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
+                          </button>
+                        )}
+                        {po.status !== 'received' && (
+                          <button
+                            onClick={() => {
+                              setFormError('');
+                              setPoForm({
+                                supplierId: po.supplierId,
+                                supplierName: po.supplierName,
+                                supplierPhone: po.supplierPhone,
+                                date: po.date.slice(0, 10),
+                                expectedDeliveryDate: po.expectedDeliveryDate ?? '',
+                                paymentTermDays: String(po.paymentTermDays ?? 30),
+                                branchId: po.branchId ?? state.branches[0]?.id ?? '',
+                                warehouseId: po.warehouseId ?? state.warehouses[0]?.id ?? '',
+                                paymentMethod: po.paymentMethod ?? 'credit',
+                                status: po.status,
+                                taxRate: String(po.taxRate ?? defaultPurchaseTaxRate),
+                                taxTreatment: po.taxTreatment ?? 'standard',
+                                costCenter: po.costCenter ?? '',
+                                discountTotal: String(po.discountTotal ?? 0),
+                                shippingFee: String(po.shippingFee ?? 0),
+                                paidAmount: String(po.paidAmount ?? 0),
+                                notes: po.notes ?? '',
+                                supplierInvoiceBase64: po.supplierInvoiceBase64 ?? '',
+                                items:
+                                  po.items && po.items.length > 0
+                                    ? po.items
+                                    : [
+                                        {
+                                          productId: po.productId,
+                                          productName: po.productName,
+                                          qty: po.quantity,
+                                          unitPrice: po.unitCost,
+                                          discountPercent: 0,
+                                          total: fromHalalas(Math.round(po.quantity * toHalalas(po.unitCost))),
+                                        },
+                                      ],
+                              });
+                              setPoModal({ open: true, editId: po.id });
+                            }}
+                            aria-label={t.edit}
+                            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2C24] cursor-pointer"
+                          >
+                            <Edit2 className="w-3.5 h-3.5 text-slate-500" />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            onClick={() => {
+                              actions.deletePurchaseOrder(po.id);
+                              actions.notify(isAr ? 'تم حذف أمر الشراء' : 'Purchase Order deleted');
+                            }}
+                            aria-label={t.delete}
+                            className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-red-600" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

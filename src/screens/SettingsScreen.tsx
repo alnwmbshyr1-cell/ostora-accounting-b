@@ -25,12 +25,14 @@ import {
   RotateCcw,
   Send,
   Shield,
+  ShieldCheck,
   Trash2,
   Upload,
   UserPlus,
   Warehouse,
 } from 'lucide-react';
 import { DataImportModal } from '../components/DataImportModal';
+import { PrivacyPolicyModal } from '../components/PrivacyPolicyModal';
 import { ALL_ROUTES } from '../constants/permissions';
 import { useFirebase } from '../contexts/FirebaseContext';
 import { strings } from '../data/translations';
@@ -69,6 +71,7 @@ export const SettingsScreen: React.FC<ScreenProps> = ({ store, onNavigate }) => 
   const [convFrom, setConvFrom] = useState<CurrencyCode>(state.settings.currency);
   const [convTo, setConvTo] = useState<CurrencyCode>(state.settings.currency === 'USD' ? 'SAR' : 'USD');
   const [bulkImportOpen, setBulkImportOpen] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [savingCloudBackup, setSavingCloudBackup] = useState(false);
   const [newCompanyOpen, setNewCompanyOpen] = useState(false);
   const [newCompName, setNewCompName] = useState('');
@@ -1794,6 +1797,33 @@ export const SettingsScreen: React.FC<ScreenProps> = ({ store, onNavigate }) => 
         </div>
       </div>
 
+      {/* Privacy Policy & Data Protection Card */}
+      <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#0A3D2C]/10 dark:bg-[#C9A227]/15 flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-5 h-5 text-[#0A3D2C] dark:text-[#C9A227]" />
+          </div>
+          <div>
+            <h3 className="text-sm font-extrabold">
+              {isAr ? 'سياسة الخصوصية وحماية البيانات والامتثال' : 'Privacy Policy, Data Protection & Compliance'}
+            </h3>
+            <p className="text-xs text-slate-500">
+              {isAr
+                ? 'استعراض شروط الخصوصية، عزل مساحات العمل السحابية، وسجلات الفوترة الإلكترونية ZATCA.'
+                : 'Review privacy disclosures, Firebase workspace isolation rules, and ZATCA audit retention.'}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setPrivacyOpen(true)}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0A3D2C] text-white text-xs font-extrabold cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <ShieldCheck className="w-4 h-4 text-[#C9A227]" />
+          <span>{isAr ? 'عرض سياسة الخصوصية' : 'View Privacy Policy'}</span>
+        </button>
+      </div>
+
       {/* Confirm Destructive Data Action Modal */}
       {dangerConfirm && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
@@ -1981,6 +2011,13 @@ export const SettingsScreen: React.FC<ScreenProps> = ({ store, onNavigate }) => 
         allowEntitySwitch={true}
         store={store}
         onClose={() => setBulkImportOpen(false)}
+      />
+
+      <PrivacyPolicyModal
+        open={privacyOpen}
+        onClose={() => setPrivacyOpen(false)}
+        isAr={isAr}
+        companyName={state.settings.companyName}
       />
     </div>
   );

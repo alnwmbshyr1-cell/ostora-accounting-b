@@ -168,6 +168,12 @@ class AppStrings {
     'auto_balance': 'موازنة تلقائية',
     'add_line': 'إضافة سطر',
     'vat_position': 'المركز الضريبي',
+    'run_payroll': 'صرف مسير الرواتب',
+    'quick_templates': 'قوالب قيود سريعة',
+    'tpl_payroll': 'إثبات رواتب',
+    'tpl_depreciation': 'إهلاك أصول',
+    'tpl_prepaid': 'مصروف مقدم',
+    'tpl_capital': 'ضخ رأس مال',
   };
 
   static const Map<String, String> _en = {
@@ -334,5 +340,11 @@ class AppStrings {
     'auto_balance': 'Auto-Balance',
     'add_line': 'Add Line',
     'vat_position': 'VAT Position',
+    'run_payroll': 'Run Payroll',
+    'quick_templates': 'Quick Templates',
+    'tpl_payroll': 'Accrued Payroll',
+    'tpl_depreciation': 'Depreciation',
+    'tpl_prepaid': 'Prepaid Amortization',
+    'tpl_capital': 'Capital Injection',
   };
 }

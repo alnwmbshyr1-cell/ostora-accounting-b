@@ -5,17 +5,23 @@ import {
   Download,
   Edit2,
   FileText,
+  LayoutGrid,
+  List,
   Mail,
   MessageCircle,
   Plus,
+  Printer,
+  RotateCcw,
   Search,
   Trash2,
   Upload,
   UserCheck,
+  Wallet,
   X,
 } from 'lucide-react';
 import { ALL_ROUTES, DEFAULT_PERMISSIONS_MATRIX } from '../constants/permissions';
 import { strings } from '../data/translations';
+import { computePayrollBatchSummary } from '../domain/accounting';
 import { fromHalalas, toHalalas } from '../domain/halala';
 import { Employee, RoleId, RouteId } from '../types/erp';
 import { formatCurrency } from '../utils/currencies';
@@ -34,6 +40,14 @@ export const EmployeesScreen: React.FC<ScreenProps> = ({ store }) => {
   const [deptFilter, setDeptFilter] = useState('all');
   const [roleFilter, setRoleFilter] = useState<'all' | RoleId>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'on_leave' | 'terminated'>('all');
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>(() =>
+    typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'table' : 'cards',
+  );
+  const [batchPayrollOpen, setBatchPayrollOpen] = useState(false);
+  const [batchBankId, setBatchBankId] = useState(
+    state.banks.find((b) => b.id === 'alrajhi')?.id ?? state.banks[0]?.id ?? 'cash',
+  );
+  const [payrollSheetOpen, setPayrollSheetOpen] = useState(false);
 
   const [empModal, setEmpModal] = useState<{ open: boolean; editId?: string }>({ open: false });
   const [empSection, setEmpSection] = useState<'all' | 'personal' | 'job' | 'salary' | 'access'>('all');
@@ -160,6 +174,8 @@ export const EmployeesScreen: React.FC<ScreenProps> = ({ store }) => {
       ),
     [filteredEmployees],
   );
+
+  const payrollBatch = useMemo(() => computePayrollBatchSummary(state.employees), [state.employees]);
 
   const empKpis = useMemo(() => {
     let activeCount = 0;
@@ -304,9 +320,49 @@ export const EmployeesScreen: React.FC<ScreenProps> = ({ store }) => {
           <Download className="w-4 h-4" />
           <span>{t.exportCsv}</span>
         </button>
+        <div className="flex p-0.5 rounded-xl bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B]">
+          <button
+            type="button"
+            onClick={() => setViewMode('table')}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+              viewMode === 'table' ? 'bg-[#0A3D2C] text-white' : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <List className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{isAr ? 'جدول' : 'Table'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('cards')}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+              viewMode === 'cards' ? 'bg-[#0A3D2C] text-white' : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{isAr ? 'بطاقات' : 'Cards'}</span>
+          </button>
+        </div>
+        {payrollBatch.eligibleCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setBatchPayrollOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#C9A227] text-slate-950 font-extrabold text-xs cursor-pointer whitespace-nowrap"
+          >
+            <Wallet className="w-4 h-4" />
+            <span>{isAr ? `صرف مسير الرواتب (${payrollBatch.eligibleCount})` : `Run Payroll (${payrollBatch.eligibleCount})`}</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setPayrollSheetOpen(true)}
+          className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#1F332B] bg-white dark:bg-[#121E19] text-xs font-bold cursor-pointer whitespace-nowrap"
+        >
+          <Printer className="w-4 h-4" />
+          <span>{isAr ? 'مسير PDF' : 'Payroll Sheet'}</span>
+        </button>
         <button
           onClick={openNewEmployeeModal}
-          className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0A3D2C] text-white font-bold text-sm cursor-pointer"
+          className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0A3D2C] text-white font-bold text-sm cursor-pointer whitespace-nowrap"
         >
           <Plus className="w-4 h-4 text-[#C9A227]" />
           <span>{t.addEmployee}</span>
@@ -370,8 +426,115 @@ export const EmployeesScreen: React.FC<ScreenProps> = ({ store }) => {
       </div>
 
       {filteredEmployees.length === 0 ? (
-        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-10 text-center text-sm text-slate-500">
-          {t.noData}
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-10 text-center space-y-3">
+          <p className="text-sm font-bold text-slate-500">{t.noData}</p>
+          {(search || deptFilter !== 'all' || roleFilter !== 'all' || statusFilter !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setDeptFilter('all');
+                setRoleFilter('all');
+                setStatusFilter('all');
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0A3D2C] text-white text-xs font-bold cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{isAr ? 'إعادة ضبط الفلاتر' : 'Reset Filters'}</span>
+            </button>
+          )}
+        </div>
+      ) : viewMode === 'table' ? (
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] overflow-x-auto">
+          <table className="w-full text-xs border-collapse min-w-[920px]">
+            <thead>
+              <tr className="bg-slate-50 dark:bg-[#0A120F] border-b border-slate-200 dark:border-[#1F332B] text-slate-500 font-bold">
+                <th className="p-3 text-start">{isAr ? 'الموظف / الكود' : 'Employee / Code'}</th>
+                <th className="p-3 text-start">{isAr ? 'القسم / الدور' : 'Dept / Role'}</th>
+                <th className="p-3 text-center">{t.status}</th>
+                <th className="p-3 text-end">{isAr ? 'الأساسي' : 'Base'}</th>
+                <th className="p-3 text-end">{isAr ? 'البدلات / الخصم' : 'Allow / Ded'}</th>
+                <th className="p-3 text-end">{isAr ? 'صافي الراتب' : 'Net Salary'}</th>
+                <th className="p-3 text-end">{isAr ? 'إجراءات' : 'Actions'}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-[#1F332B]">
+              {filteredEmployees.map((e) => {
+                const st = e.status ?? 'active';
+                const netSal = computeNetSalary(e.salary, e.allowances ?? 0, e.deductions ?? 0);
+                return (
+                  <tr key={e.id} className="hover:bg-slate-50/80 dark:hover:bg-[#192822]/60 transition-colors">
+                    <td className="p-3">
+                      <div className="font-extrabold text-slate-900 dark:text-white">{e.name}</div>
+                      <div className="text-[11px] font-mono text-slate-500">
+                        {e.code ?? e.id} · {e.phone}
+                      </div>
+                    </td>
+                    <td className="p-3">
+                      <div className="font-bold">{e.roleTitle}</div>
+                      <div className="text-[11px] text-slate-500">
+                        {e.department || '—'} · {roleLabels[e.role]}
+                      </div>
+                    </td>
+                    <td className="p-3 text-center">
+                      <span
+                        className={`font-bold ${
+                          st === 'active'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : st === 'on_leave'
+                            ? 'text-amber-600'
+                            : 'text-red-600'
+                        }`}
+                      >
+                        {statusLabel(st)}
+                      </span>
+                    </td>
+                    <td className="p-3 text-end font-mono tabular-nums">{formatCurrency(e.salary, cur, { isAr })}</td>
+                    <td className="p-3 text-end font-mono tabular-nums text-[11px]">
+                      <span className="text-emerald-600">+{e.allowances ?? 0}</span>
+                      {' / '}
+                      <span className="text-rose-600">-{e.deductions ?? 0}</span>
+                    </td>
+                    <td className="p-3 text-end font-mono font-extrabold tabular-nums text-[#0A3D2C] dark:text-[#C9A227]">
+                      {formatCurrency(netSal, cur, { isAr })}
+                    </td>
+                    <td className="p-3">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            actions.paySalary(e.id);
+                            actions.notify(`${t.paySalary}: ${e.name} (${formatCurrency(netSal, cur, { isAr })})`);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-[#0A3D2C] text-white font-bold cursor-pointer whitespace-nowrap"
+                        >
+                          {t.paySalary}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditEmployeeModal(e)}
+                          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A2C24] cursor-pointer"
+                          aria-label={t.edit}
+                        >
+                          <Edit2 className="w-3.5 h-3.5 text-slate-500" />
+                        </button>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => actions.deleteEmployee(e.id)}
+                            className="p-1.5 rounded-lg hover:bg-red-50 cursor-pointer"
+                            aria-label={t.delete}
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-red-600" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -979,6 +1142,164 @@ export const EmployeesScreen: React.FC<ScreenProps> = ({ store }) => {
                 {t.save}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {batchPayrollOpen && (
+        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Wallet className="w-5 h-5 text-[#0A3D2C] dark:text-[#C9A227]" />
+                <h3 className="text-base font-extrabold">
+                  {isAr ? 'اعتماد وصرف مسير الرواتب الشهري' : 'Run Monthly Payroll Batch'}
+                </h3>
+              </div>
+              <button type="button" onClick={() => setBatchPayrollOpen(false)} className="p-1 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0A120F] border border-slate-200 dark:border-[#1F332B] space-y-1.5 text-xs">
+              <div className="flex justify-between">
+                <span className="text-slate-500">{isAr ? 'الموظفون النشطون المستحقون:' : 'Eligible Active Staff:'}</span>
+                <span className="font-mono font-extrabold">{payrollBatch.eligibleCount}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">{isAr ? 'إجمالي الأساسي والبدلات:' : 'Gross + Allowances:'}</span>
+                <span className="font-mono font-bold tabular-nums">{formatCurrency(payrollBatch.grossTotal, cur, { isAr })}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">{isAr ? 'الخصومات:' : 'Deductions:'}</span>
+                <span className="font-mono font-bold text-rose-600 tabular-nums">-{formatCurrency(payrollBatch.deductionsTotal, cur, { isAr })}</span>
+              </div>
+              <div className="flex justify-between pt-1.5 border-t border-slate-200 dark:border-[#1F332B]">
+                <span className="font-extrabold">{isAr ? 'صافي المسير للصرف:' : 'Net Payroll Total:'}</span>
+                <span className="font-mono font-extrabold text-sm text-[#0A3D2C] dark:text-[#C9A227] tabular-nums">
+                  {formatCurrency(payrollBatch.netTotal, cur, { isAr })}
+                </span>
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-500 block mb-1">
+                {isAr ? 'الحساب البنكي / الصندوق للصرف منه' : 'Pay From Bank / Cash Account'}
+              </label>
+              <select
+                value={batchBankId}
+                onChange={(e) => setBatchBankId(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0A120F] border border-slate-200 dark:border-[#1F332B] text-xs font-bold"
+              >
+                {state.banks.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {isAr ? b.nameAr : b.nameEn} ({formatCurrency(b.balance, b.currency ?? cur, { isAr })})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setBatchPayrollOpen(false)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-[#1F332B] text-xs font-bold cursor-pointer"
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const res = actions.payAllActiveSalaries(batchBankId);
+                  setBatchPayrollOpen(false);
+                  if (res.paidCount > 0) {
+                    actions.notify(
+                      isAr
+                        ? `تم صرف مسير الرواتب لـ ${res.paidCount} موظفين (${formatCurrency(res.totalNet, cur, { isAr })}) وإنشاء قيد اليومية`
+                        : `Paid payroll for ${res.paidCount} staff (${formatCurrency(res.totalNet, cur, { isAr })})`,
+                    );
+                  }
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-[#0A3D2C] text-white text-xs font-bold cursor-pointer"
+              >
+                {isAr ? 'اعتماد وصرف المسير' : 'Confirm & Post Payroll'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {payrollSheetOpen && (
+        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4 print-modal-root">
+          <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] max-w-4xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto print-modal-card">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-[#1F332B] pb-3">
+              <div>
+                <p className="text-xs font-bold text-[#C9A227]">{state.settings.companyName}</p>
+                <h3 className="text-lg font-extrabold">
+                  {isAr ? 'كشف مسير الرواتب الشهري المعتمد' : 'Official Monthly Payroll Sheet'}
+                </h3>
+                <p className="text-xs font-mono text-slate-500">
+                  {new Date().toISOString().slice(0, 10)} · {filteredEmployees.length} {isAr ? 'موظف' : 'employees'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 no-print">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0A3D2C] text-white text-xs font-bold cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>{t.printPdf}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPayrollSheetOpen(false)}
+                  className="p-1.5 rounded-xl border border-slate-200 dark:border-[#1F332B] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <table className="w-full text-xs border border-slate-200 dark:border-[#1F332B]">
+              <thead className="bg-slate-50 dark:bg-[#0A120F]">
+                <tr>
+                  <th className="p-2.5 text-start">{isAr ? 'الكود' : 'Code'}</th>
+                  <th className="p-2.5 text-start">{t.fullName}</th>
+                  <th className="p-2.5 text-start">{isAr ? 'المسمى / القسم' : 'Title / Dept'}</th>
+                  <th className="p-2.5 text-end">{isAr ? 'الأساسي' : 'Base'}</th>
+                  <th className="p-2.5 text-end">{isAr ? 'البدلات' : 'Allowances'}</th>
+                  <th className="p-2.5 text-end">{isAr ? 'الخصومات' : 'Deductions'}</th>
+                  <th className="p-2.5 text-end">{isAr ? 'الصافي' : 'Net Pay'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-[#1F332B]">
+                {filteredEmployees.map((e) => {
+                  const net = computeNetSalary(e.salary, e.allowances ?? 0, e.deductions ?? 0);
+                  return (
+                    <tr key={e.id}>
+                      <td className="p-2.5 font-mono">{e.code ?? e.id}</td>
+                      <td className="p-2.5 font-bold">{e.name}</td>
+                      <td className="p-2.5 text-slate-500">{e.roleTitle}{e.department ? ` · ${e.department}` : ''}</td>
+                      <td className="p-2.5 text-end font-mono tabular-nums">{formatCurrency(e.salary, cur, { isAr })}</td>
+                      <td className="p-2.5 text-end font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                        {formatCurrency(e.allowances ?? 0, cur, { isAr })}
+                      </td>
+                      <td className="p-2.5 text-end font-mono tabular-nums text-rose-600">
+                        {formatCurrency(e.deductions ?? 0, cur, { isAr })}
+                      </td>
+                      <td className="p-2.5 text-end font-mono font-extrabold tabular-nums">
+                        {formatCurrency(net, cur, { isAr })}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot className="bg-slate-50 dark:bg-[#0A120F] font-extrabold font-mono tabular-nums">
+                <tr>
+                  <td colSpan={6} className="p-2.5 text-start">{isAr ? 'إجمالي صافي مسير الرواتب' : 'Total Net Payroll'}</td>
+                  <td className="p-2.5 text-end text-[#0A3D2C] dark:text-[#C9A227]">
+                    {formatCurrency(totalNetPayroll, cur, { isAr })}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
           </div>
         </div>
       )}
