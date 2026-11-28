@@ -5,6 +5,7 @@ import {
   deleteField,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   onSnapshot,
   query,
@@ -119,7 +120,8 @@ function sanitizePermissionsMatrix(matrix: PermissionsMatrix | undefined): Permi
   const roles: RoleId[] = ['owner', 'accountant', 'cashier', 'salesman', 'warehouse'];
   const out = {} as PermissionsMatrix;
   for (const r of roles) {
-    const src = matrix?.[r] ?? DEFAULT_PERMISSIONS_MATRIX[r] ?? [];
+    const raw = matrix?.[r];
+    const src = Array.isArray(raw) ? raw : (DEFAULT_PERMISSIONS_MATRIX[r] ?? []);
     out[r] = src
       .filter((x): x is RouteId => typeof x === 'string' && x.length > 0 && x.length <= 40)
       .slice(0, 40);
@@ -175,7 +177,9 @@ function sanitizeLineItems(items: Invoice['items'] | undefined) {
 
 export function sanitizeWorkspaceFields(uid: string, state: PersistedState) {
   const baseCurrency = sanitizeCurrencyCode(state.settings.currency, 'SAR');
-  const rawEnabled = state.settings.enabledCurrencies ?? DEFAULT_ENABLED_CURRENCIES;
+  const rawEnabled = Array.isArray(state.settings.enabledCurrencies)
+    ? state.settings.enabledCurrencies
+    : DEFAULT_ENABLED_CURRENCIES;
   const enabledCurrencies = Array.from(
     new Set<CurrencyCode>([
       baseCurrency,
@@ -1111,9 +1115,17 @@ export async function loadOrSeedWorkspace(
 
   let wsSnap;
   try {
-    wsSnap = await getDoc(wsRef);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, wsPath);
+    wsSnap = await getDocFromServer(wsRef);
+  } catch (serverErr) {
+    const code = (serverErr as { code?: string })?.code ?? '';
+    if (code === 'permission-denied') {
+      handleFirestoreError(serverErr, OperationType.GET, wsPath);
+    }
+    try {
+      wsSnap = await getDoc(wsRef);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, wsPath);
+    }
   }
 
   if (!wsSnap.exists()) {
