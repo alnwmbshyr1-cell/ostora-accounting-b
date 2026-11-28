@@ -107,6 +107,62 @@ class Invoice {
   // المتبقي - أهم خانة عالمية
   double get remaining => (total - paid).clamp(0, double.infinity);
   double get isPaidFully => remaining <= 0.01 ? 1 : 0;
+  bool get isOverdue => status != InvoiceStatus.paid && (status == InvoiceStatus.overdue || dueDate.isBefore(DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day)));
+
+  Invoice copyWith({
+    String? id,
+    String? customerId,
+    String? customerName,
+    String? customerPhone,
+    String? customerVat,
+    String? customerAddress,
+    String? customerEmail,
+    String? description,
+    String? orderNo,
+    String? paymentMethod,
+    String? currency,
+    String? notes,
+    String? terms,
+    String? iban,
+    double? subtotal,
+    double? discount,
+    double? shipping,
+    double? vat,
+    double? total,
+    double? paid,
+    double? cogs,
+    InvoiceStatus? status,
+    DateTime? date,
+    DateTime? dueDate,
+    List<InvoiceItem>? items,
+  }) =>
+      Invoice(
+        id: id ?? this.id,
+        customerId: customerId ?? this.customerId,
+        customerName: customerName ?? this.customerName,
+        customerPhone: customerPhone ?? this.customerPhone,
+        customerVat: customerVat ?? this.customerVat,
+        customerAddress: customerAddress ?? this.customerAddress,
+        customerEmail: customerEmail ?? this.customerEmail,
+        description: description ?? this.description,
+        orderNo: orderNo ?? this.orderNo,
+        paymentMethod: paymentMethod ?? this.paymentMethod,
+        currency: currency ?? this.currency,
+        notes: notes ?? this.notes,
+        terms: terms ?? this.terms,
+        iban: iban ?? this.iban,
+        subtotal: subtotal ?? this.subtotal,
+        discount: discount ?? this.discount,
+        shipping: shipping ?? this.shipping,
+        vat: vat ?? this.vat,
+        total: total ?? this.total,
+        paid: paid ?? this.paid,
+        cogs: cogs ?? this.cogs,
+        status: status ?? this.status,
+        date: date ?? this.date,
+        dueDate: dueDate ?? this.dueDate,
+        items: items ?? this.items,
+      );
 
   factory Invoice.create({
     required String id,
@@ -142,11 +198,15 @@ class Invoice {
     } else {
       calcVat = double.parse((calcSub * 0.15).toStringAsFixed(2));
     }
-    final total = double.parse((calcSub - discount + shipping + calcVat).toStringAsFixed(2));
+    final total = double.parse((calcSub - discount + shipping + calcVat).clamp(0, double.infinity).toStringAsFixed(2));
+    final safePaid = paid.clamp(0.0, total > 0 ? total : double.infinity).toDouble();
     // حالة تلقائية حسب المدفوع
     InvoiceStatus finalStatus = status;
-    if (paid >= total && total > 0) finalStatus = InvoiceStatus.paid;
-    else if (paid > 0 && paid < total) finalStatus = InvoiceStatus.pending;
+    if (safePaid >= total && total > 0) {
+      finalStatus = InvoiceStatus.paid;
+    } else if (status == InvoiceStatus.paid && safePaid < total) {
+      finalStatus = InvoiceStatus.pending;
+    }
 
     return Invoice(
       id: id,
@@ -168,7 +228,7 @@ class Invoice {
       shipping: shipping,
       vat: double.parse(calcVat.toStringAsFixed(2)),
       total: total,
-      paid: paid,
+      paid: double.parse(safePaid.toStringAsFixed(2)),
       cogs: cogs,
       status: finalStatus,
       date: date ?? DateTime.now(),
@@ -208,10 +268,11 @@ class Invoice {
   factory Invoice.fromMap(Map<String, dynamic> map) {
     // توافق مع الفواتير القديمة - اذا الحقل مو موجود نعطيه قيمة افتراضية
     final itemsRaw = map['items'] as List<dynamic>?;
+    final parsedDate = DateTime.tryParse(map['date']?.toString() ?? '') ?? DateTime.now();
     return Invoice(
-      id: map['id'] as String,
+      id: map['id'] as String? ?? '',
       customerId: map['customerId'] as String? ?? '',
-      customerName: map['customerName'] as String,
+      customerName: map['customerName'] as String? ?? '',
       customerPhone: map['customerPhone'] as String? ?? '',
       customerVat: map['customerVat'] as String? ?? '',
       customerAddress: map['customerAddress'] as String? ?? '',
@@ -223,20 +284,24 @@ class Invoice {
       notes: map['notes'] as String? ?? '',
       terms: map['terms'] as String? ?? '',
       iban: map['iban'] as String? ?? '',
-      subtotal: (map['subtotal'] as num).toDouble(),
-      discount: (map['discount'] as num?)?.toDouble() ?? 0,
-      shipping: (map['shipping'] as num?)?.toDouble() ?? 0,
-      vat: (map['vat'] as num).toDouble(),
-      total: (map['total'] as num).toDouble(),
-      paid: (map['paid'] as num?)?.toDouble() ?? 0,
+      subtotal: (map['subtotal'] as num?)?.toDouble() ?? 0.0,
+      discount: (map['discount'] as num?)?.toDouble() ?? 0.0,
+      shipping: (map['shipping'] as num?)?.toDouble() ?? 0.0,
+      vat: (map['vat'] as num?)?.toDouble() ?? 0.0,
+      total: (map['total'] as num?)?.toDouble() ?? 0.0,
+      paid: (map['paid'] as num?)?.toDouble() ?? 0.0,
       cogs: (map['cogs'] as num?)?.toDouble() ?? 0.0,
       status: InvoiceStatus.values.firstWhere(
         (e) => e.name == map['status'],
         orElse: () => InvoiceStatus.pending,
       ),
-      date: DateTime.parse(map['date'] as String),
-      dueDate: map['dueDate'] != null ? DateTime.parse(map['dueDate'] as String) : DateTime.parse(map['date'] as String).add(const Duration(days: 7)),
-      items: itemsRaw != null ? itemsRaw.map((e) => InvoiceItem.fromMap(e as Map<String, dynamic>)).toList() : [],
+      date: parsedDate,
+      dueDate: map['dueDate'] != null
+          ? (DateTime.tryParse(map['dueDate'].toString()) ?? parsedDate.add(const Duration(days: 7)))
+          : parsedDate.add(const Duration(days: 7)),
+      items: itemsRaw != null
+          ? itemsRaw.map((e) => InvoiceItem.fromMap(Map<String, dynamic>.from(e as Map))).toList()
+          : [],
     );
   }
 }
@@ -260,6 +325,25 @@ class Customer {
     required this.debt,
   });
 
+  Customer copyWith({
+    String? id,
+    String? name,
+    String? phone,
+    String? email,
+    String? vatNumber,
+    String? address,
+    double? debt,
+  }) =>
+      Customer(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        phone: phone ?? this.phone,
+        email: email ?? this.email,
+        vatNumber: vatNumber ?? this.vatNumber,
+        address: address ?? this.address,
+        debt: debt ?? this.debt,
+      );
+
   Map<String, dynamic> toMap() => {
         'id': id,
         'name': name,
@@ -271,8 +355,8 @@ class Customer {
       };
 
   factory Customer.fromMap(Map<String, dynamic> map) => Customer(
-        id: map['id'] as String,
-        name: map['name'] as String,
+        id: map['id'] as String? ?? '',
+        name: map['name'] as String? ?? '',
         phone: map['phone'] as String? ?? '',
         email: map['email'] as String? ?? '',
         vatNumber: map['vatNumber'] as String? ?? '',
@@ -296,6 +380,21 @@ class Supplier {
     required this.payable,
   });
 
+  Supplier copyWith({
+    String? id,
+    String? name,
+    String? phone,
+    String? category,
+    double? payable,
+  }) =>
+      Supplier(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        phone: phone ?? this.phone,
+        category: category ?? this.category,
+        payable: payable ?? this.payable,
+      );
+
   Map<String, dynamic> toMap() => {
         'id': id,
         'name': name,
@@ -305,8 +404,8 @@ class Supplier {
       };
 
   factory Supplier.fromMap(Map<String, dynamic> map) => Supplier(
-        id: map['id'] as String,
-        name: map['name'] as String,
+        id: map['id'] as String? ?? '',
+        name: map['name'] as String? ?? '',
         phone: map['phone'] as String? ?? '',
         category: map['category'] as String? ?? '',
         payable: (map['payable'] as num?)?.toDouble() ?? 0.0,

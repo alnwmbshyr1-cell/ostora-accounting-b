@@ -27,16 +27,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final inventory = prov.totalStockValue;
     final totalAssets = cash + receivables + inventory;
     final payables = prov.totalSupplierDebt;
-    final vatPayable = prov.invoices.fold(0.0, (s, i) => s + i.vat);
+    final vatPayable = prov.totalVatOutput;
     final revenue = prov.totalRevenueExVat;
     final cogs = prov.totalCogs;
     final expenses = prov.totalExpenses;
     final netProfit = prov.netProfit;
     final totalLiabilities = payables + vatPayable;
     final equity = totalAssets - totalLiabilities;
-    final profitMarginPct = revenue > 0 ? ((netProfit / revenue) * 100).toStringAsFixed(1) : '0.0';
+    final profitMarginPct = prov.netMarginPct.toStringAsFixed(1);
 
-    // Aggregate Trial Balance directly from posted double-entry journals (zero synthetic accounts)
     final Map<String, List<double>> tbMap = {};
     for (final j in prov.journals) {
       for (final l in j.lines) {
@@ -80,7 +79,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           [AppStrings.t('account', ar), '${AppStrings.t('amount', ar)} ($cur)'],
           [ar ? 'صافي المبيعات (بدون ضريبة)' : 'Net Sales Revenue (Excl. VAT)', revenue.toStringAsFixed(2)],
           [AppStrings.t('cogs', ar), '-${cogs.toStringAsFixed(2)}'],
-          [AppStrings.t('gross_profit', ar), (revenue - cogs).toStringAsFixed(2)],
+          [AppStrings.t('gross_profit', ar), prov.grossProfit.toStringAsFixed(2)],
           [ar ? 'إجمالي المصروفات التشغيلية' : 'Operating Expenses', '-${expenses.toStringAsFixed(2)}'],
           [AppStrings.t('net_profit', ar), netProfit.toStringAsFixed(2)],
           [AppStrings.t('margin', ar), '$profitMarginPct%'],
@@ -106,6 +105,27 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // Executive Financial Health & Ratios Strip
+        Text(AppStrings.t('financial_ratios', ar), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              _ratioChip(context, AppStrings.t('gross_margin', ar), '${prov.grossMarginPct.toStringAsFixed(1)}%', AppTheme.primaryEmerald),
+              const SizedBox(width: 8),
+              _ratioChip(context, AppStrings.t('margin', ar), '$profitMarginPct%', prov.netProfit >= 0 ? AppTheme.successGreen : AppTheme.dangerRed),
+              const SizedBox(width: 8),
+              _ratioChip(context, AppStrings.t('working_capital', ar), '${prov.workingCapital.toStringAsFixed(0)} $cur', prov.workingCapital >= 0 ? AppTheme.primaryEmerald : AppTheme.dangerRed),
+              const SizedBox(width: 8),
+              _ratioChip(context, AppStrings.t('current_ratio', ar), '${prov.currentRatio.toStringAsFixed(2)}x', AppTheme.accentGold),
+              const SizedBox(width: 8),
+              _ratioChip(context, AppStrings.t('collection_rate', ar), '${prov.collectionRatePct.toStringAsFixed(1)}%', AppTheme.successGreen),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
         SegmentedButton<int>(
           segments: [
             ButtonSegment(value: 0, label: Text(titles[0], style: const TextStyle(fontSize: 11))),
@@ -187,6 +207,55 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ),
           ),
         ),
+        const SizedBox(height: 12),
+
+        // VAT & Expenses Position Summary Card
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(AppStrings.t('vat_position', ar), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                const SizedBox(height: 10),
+                _posRow(ar ? 'ضريبة المخرجات المحصلة' : 'Output VAT Liability', '${vatPayable.toStringAsFixed(2)} $cur'),
+                const SizedBox(height: 6),
+                _posRow(ar ? 'إجمالي المصروفات التشغيلية' : 'Operating Expenses', '${expenses.toStringAsFixed(2)} $cur'),
+                const SizedBox(height: 6),
+                _posRow(ar ? 'إجمالي التحصيل من المبيعات' : 'Collected Invoice Cashflow', '${prov.totalCollectedInvoices.toStringAsFixed(2)} $cur'),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _ratioChip(BuildContext context, String label, String val, Color accent) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: accent.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 2),
+          Text(val, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: accent)),
+        ],
+      ),
+    );
+  }
+
+  Widget _posRow(String label, String val) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 13)),
+        Text(val, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
       ],
     );
   }

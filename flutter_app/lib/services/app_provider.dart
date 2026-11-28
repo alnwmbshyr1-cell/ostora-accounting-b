@@ -279,6 +279,17 @@ class AppProvider extends ChangeNotifier {
   double get totalExpenses => expenses.fold(0.0, (s, e) => s + e.amount);
   double get totalCashAndBanks => banks.fold(0.0, (s, b) => s + b.balance);
   double get netProfit => totalRevenueExVat - totalCogs - totalExpenses;
+  double get grossProfit => totalRevenueExVat - totalCogs;
+  double get grossMarginPct => totalRevenueExVat > 0 ? (grossProfit / totalRevenueExVat) * 100 : 0.0;
+  double get netMarginPct => totalRevenueExVat > 0 ? (netProfit / totalRevenueExVat) * 100 : 0.0;
+  double get totalCollectedInvoices => invoices.fold(0.0, (s, i) => s + (i.status == InvoiceStatus.paid ? i.total : i.paid));
+  double get totalRemainingReceivables => invoices.fold(0.0, (s, i) => s + (i.status == InvoiceStatus.paid ? 0.0 : i.remaining));
+  double get collectionRatePct => totalSales > 0 ? ((totalCollectedInvoices / totalSales) * 100).clamp(0.0, 100.0) : 0.0;
+  double get totalVatOutput => invoices.fold(0.0, (s, i) => s + i.vat);
+  double get currentAssets => totalCashAndBanks + totalCustomerDebt + totalStockValue;
+  double get currentLiabilities => totalSupplierDebt + totalVatOutput;
+  double get workingCapital => currentAssets - currentLiabilities;
+  double get currentRatio => currentLiabilities > 0 ? currentAssets / currentLiabilities : (currentAssets > 0 ? 9.99 : 0.0);
 
   int get healthScore {
     if (invoices.isEmpty && banks.isEmpty) return 50;
@@ -312,8 +323,8 @@ class AppProvider extends ChangeNotifier {
         id: 'alert_overdue',
         titleAr: '${overdue.length} فواتير متأخرة السداد تحتاج متابعة',
         titleEn: '${overdue.length} overdue invoices require collection',
-        subtitleAr: 'بإجمالي ${overdue.fold(0.0, (s, i) => s + i.total).toStringAsFixed(0)} ${settings.currency}',
-        subtitleEn: 'Total ${overdue.fold(0.0, (s, i) => s + i.total).toStringAsFixed(0)} ${settings.currency}',
+        subtitleAr: 'بإجمالي ${overdue.fold(0.0, (s, i) => s + i.remaining).toStringAsFixed(0)} ${settings.currency}',
+        subtitleEn: 'Total ${overdue.fold(0.0, (s, i) => s + i.remaining).toStringAsFixed(0)} ${settings.currency}',
         actionRoute: 'invoices',
         severity: 'danger',
       ));
@@ -339,24 +350,99 @@ class AppProvider extends ChangeNotifier {
 
   // Invoices CRUD
   Future<void> addOrUpdateInvoice(Invoice inv, {bool isEdit = false}) async {
+    Invoice finalInv = inv;
     if (isEdit) {
       final idx = invoices.indexWhere((i) => i.id == inv.id);
-      if (idx != -1) invoices[idx] = inv;
+      if (idx != -1) {
+        final oldInv = invoices[idx];
+        final oldRem = oldInv.status == InvoiceStatus.paid ? 0.0 : oldInv.remaining;
+        final newRem = finalInv.status == InvoiceStatus.paid ? 0.0 : finalInv.remaining;
+        final deltaDebt = newRem - oldRem;
+        invoices[idx] = finalInv;
+
+        if (deltaDebt.abs() > 0.01) {
+          final cIdx = customers.indexWhere(
+            (c) => (finalInv.customerId.isNotEmpty && c.id == finalInv.customerId) || c.name == finalInv.customerName,
+          );
+          if (cIdx != -1) {
+            final c = customers[cIdx];
+            customers[cIdx] = c.copyWith(debt: (c.debt + deltaDebt).clamp(0.0, double.infinity));
+            await _persist('customers', customers);
+          }
+        }
+      }
     } else {
-      invoices.insert(0, inv);
-      if (inv.status != InvoiceStatus.paid && inv.customerId.isNotEmpty) {
-        final cIdx = customers.indexWhere((c) => c.id == inv.customerId);
+      double calcCogs = finalInv.cogs;
+      bool stockUpdated = false;
+      if (finalInv.items.isNotEmpty) {
+        for (final it in finalInv.items) {
+          final pIdx = products.indexWhere(
+            (p) => (it.sku.isNotEmpty && p.sku == it.sku) || p.name == it.name,
+          );
+          if (pIdx != -1) {
+            final p = products[pIdx];
+            if (inv.cogs == 0) calcCogs += p.cost * it.qty;
+            final newQty = (p.qty - it.qty.round()).clamp(0, 999999);
+            products[pIdx] = Product(
+              id: p.id,
+              name: p.name,
+              sku: p.sku,
+              qty: newQty,
+              cost: p.cost,
+              price: p.price,
+            );
+            stockUpdated = true;
+          }
+        }
+      }
+      if (calcCogs > 0 && finalInv.cogs == 0) {
+        finalInv = finalInv.copyWith(cogs: double.parse(calcCogs.toStringAsFixed(2)));
+      }
+      invoices.insert(0, finalInv);
+      if (stockUpdated) await _persist('products', products);
+
+      final rem = finalInv.status == InvoiceStatus.paid ? 0.0 : finalInv.remaining;
+      if (rem > 0.01) {
+        final cIdx = customers.indexWhere(
+          (c) => (finalInv.customerId.isNotEmpty && c.id == finalInv.customerId) || c.name == finalInv.customerName,
+        );
         if (cIdx != -1) {
           final c = customers[cIdx];
-          customers[cIdx] = Customer(
-            id: c.id,
-            name: c.name,
-            phone: c.phone,
-            email: c.email,
-            debt: c.debt + inv.total,
-          );
+          customers[cIdx] = c.copyWith(debt: c.debt + rem);
           await _persist('customers', customers);
         }
+      }
+
+      final upfrontPaid = finalInv.status == InvoiceStatus.paid && finalInv.paid == 0 ? finalInv.total : finalInv.paid;
+      if (upfrontPaid > 0.01) {
+        final isCashMethod = finalInv.paymentMethod.contains('نقد') || finalInv.paymentMethod.toLowerCase().contains('cash');
+        final bIdx = banks.indexWhere((b) => isCashMethod ? b.id == 'cash' : b.id == 'alrajhi');
+        final targetBankIdx = bIdx != -1 ? bIdx : (banks.isNotEmpty ? 0 : -1);
+        if (targetBankIdx != -1) {
+          final b = banks[targetBankIdx];
+          banks[targetBankIdx] = BankAccount(
+            id: b.id,
+            nameAr: b.nameAr,
+            nameEn: b.nameEn,
+            accountNumber: b.accountNumber,
+            balance: b.balance + upfrontPaid,
+          );
+          await _persist('banks', banks);
+        }
+        vouchers.insert(
+          0,
+          Voucher(
+            id: 'VCH-${500 + vouchers.length + 1}',
+            type: VoucherType.receipt,
+            partyName: finalInv.customerName,
+            partyPhone: finalInv.customerPhone,
+            amount: upfrontPaid,
+            reason: isAr ? 'تحصيل الفاتورة ${finalInv.id}' : 'Invoice ${finalInv.id} payment',
+            paymentMethod: finalInv.paymentMethod,
+            date: finalInv.date,
+          ),
+        );
+        await _persist('vouchers', vouchers);
       }
     }
     await _persist('invoices', invoices);
@@ -380,44 +466,60 @@ class AppProvider extends ChangeNotifier {
     if (idx == -1) return;
     final target = invoices[idx];
     if (target.status == InvoiceStatus.paid) return;
+    final due = target.remaining > 0.01 ? target.remaining : target.total;
+    await recordInvoicePayment(id, due);
+  }
 
-    invoices[idx] = Invoice(
-      id: target.id,
-      customerId: target.customerId,
-      customerName: target.customerName,
-      customerPhone: target.customerPhone,
-      description: target.description,
-      subtotal: target.subtotal,
-      vat: target.vat,
-      total: target.total,
-      status: InvoiceStatus.paid,
-      date: target.date,
+  Future<void> recordInvoicePayment(String id, double amount, {String? bankId}) async {
+    final idx = invoices.indexWhere((i) => i.id == id);
+    if (idx == -1 || amount <= 0) return;
+    final target = invoices[idx];
+    if (target.status == InvoiceStatus.paid) return;
+
+    final maxCollectable = target.remaining > 0 ? target.remaining : target.total;
+    final collected = double.parse(amount.clamp(0.0, maxCollectable).toStringAsFixed(2));
+    if (collected <= 0) return;
+
+    final newPaid = double.parse((target.paid + collected).toStringAsFixed(2));
+    final fullyPaid = (target.total - newPaid) <= 0.01;
+
+    invoices[idx] = target.copyWith(
+      paid: fullyPaid ? target.total : newPaid,
+      status: fullyPaid ? InvoiceStatus.paid : target.status,
     );
 
     final cIdx = customers.indexWhere(
-      (c) => c.id == target.customerId || c.name == target.customerName,
+      (c) => (target.customerId.isNotEmpty && c.id == target.customerId) || c.name == target.customerName,
     );
     if (cIdx != -1) {
       final c = customers[cIdx];
-      customers[cIdx] = Customer(
-        id: c.id,
-        name: c.name,
-        phone: c.phone,
-        email: c.email,
-        debt: (c.debt - target.total).clamp(0, double.infinity),
+      customers[cIdx] = c.copyWith(
+        debt: (c.debt - collected).clamp(0.0, double.infinity),
       );
       await _persist('customers', customers);
     }
 
-    final bIdx = banks.indexWhere((b) => b.id == 'alrajhi');
+    int bIdx = -1;
+    if (bankId != null && bankId.isNotEmpty) {
+      bIdx = banks.indexWhere((b) => b.id == bankId);
+    }
+    if (bIdx == -1) {
+      bIdx = banks.indexWhere((b) => b.id == 'alrajhi');
+    }
+    if (bIdx == -1 && banks.isNotEmpty) {
+      bIdx = 0;
+    }
+
+    String bankLabel = '1010 - مصرف الراجحي';
     if (bIdx != -1) {
       final b = banks[bIdx];
+      bankLabel = isAr ? b.nameAr : b.nameEn;
       banks[bIdx] = BankAccount(
         id: b.id,
         nameAr: b.nameAr,
         nameEn: b.nameEn,
         accountNumber: b.accountNumber,
-        balance: b.balance + target.total,
+        balance: b.balance + collected,
       );
       await _persist('banks', banks);
     }
@@ -430,9 +532,11 @@ class AppProvider extends ChangeNotifier {
         type: VoucherType.receipt,
         partyName: target.customerName,
         partyPhone: target.customerPhone,
-        amount: target.total,
-        reason: isAr ? 'تحصيل الفاتورة ${target.id}' : 'Settlement for ${target.id}',
-        paymentMethod: 'AlRajhi Bank',
+        amount: collected,
+        reason: isAr
+            ? '${fullyPaid ? 'تحصيل' : 'دفعة جزئية'} للفاتورة ${target.id}'
+            : '${fullyPaid ? 'Settlement' : 'Partial payment'} for ${target.id}',
+        paymentMethod: bankLabel,
         date: now,
       ),
     );
@@ -442,12 +546,12 @@ class AppProvider extends ChangeNotifier {
         id: 'JRN-${700 + journals.length + 1}',
         reference: target.id,
         description: isAr
-            ? 'سداد الفاتورة ${target.id} - ${target.customerName}'
+            ? 'تحصيل الفاتورة ${target.id} - ${target.customerName}'
             : 'Invoice ${target.id} payment - ${target.customerName}',
         date: now,
         lines: [
-          JournalLine(account: '1010 - مصرف الراجحي', debit: target.total, credit: 0),
-          JournalLine(account: '1020 - ذمم العملاء (${target.customerName})', debit: 0, credit: target.total),
+          JournalLine(account: bankLabel, debit: collected, credit: 0),
+          JournalLine(account: '1020 - ذمم العملاء (${target.customerName})', debit: 0, credit: collected),
         ],
       ),
     );
@@ -551,6 +655,12 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> deletePurchaseOrder(String poId) async {
+    purchaseOrders.removeWhere((p) => p.id == poId);
+    await _persist('purchase_orders', purchaseOrders);
+    notifyListeners();
+  }
+
   // Vouchers CRUD
   Future<void> saveVoucher(Voucher v, {bool isEdit = false}) async {
     if (isEdit) {
@@ -562,15 +672,36 @@ class AppProvider extends ChangeNotifier {
         final cIdx = customers.indexWhere((c) => c.name == v.partyName);
         if (cIdx != -1) {
           final c = customers[cIdx];
-          customers[cIdx] = Customer(
-            id: c.id,
-            name: c.name,
-            phone: c.phone,
-            email: c.email,
-            debt: (c.debt - v.amount).clamp(0, double.infinity),
+          customers[cIdx] = c.copyWith(
+            debt: (c.debt - v.amount).clamp(0.0, double.infinity),
           );
           await _persist('customers', customers);
         }
+      } else {
+        final sIdx = suppliers.indexWhere((s) => s.name == v.partyName);
+        if (sIdx != -1) {
+          final s = suppliers[sIdx];
+          suppliers[sIdx] = s.copyWith(
+            payable: (s.payable - v.amount).clamp(0.0, double.infinity),
+          );
+          await _persist('suppliers', suppliers);
+        }
+      }
+
+      if (banks.isNotEmpty) {
+        final isCash = v.paymentMethod.toLowerCase().contains('cash') || v.paymentMethod.contains('نقد');
+        final bIdx = banks.indexWhere((b) => isCash ? b.id == 'cash' : b.id == 'alrajhi');
+        final targetIdx = bIdx != -1 ? bIdx : 0;
+        final b = banks[targetIdx];
+        final delta = v.type == VoucherType.receipt ? v.amount : -v.amount;
+        banks[targetIdx] = BankAccount(
+          id: b.id,
+          nameAr: b.nameAr,
+          nameEn: b.nameEn,
+          accountNumber: b.accountNumber,
+          balance: (b.balance + delta).clamp(0.0, double.infinity),
+        );
+        await _persist('banks', banks);
       }
     }
     await _persist('vouchers', vouchers);
@@ -688,6 +819,18 @@ class AppProvider extends ChangeNotifier {
       if (idx != -1) expenses[idx] = exp;
     } else {
       expenses.insert(0, exp);
+      final bIdx = banks.indexWhere((b) => b.id == exp.paidFromBankId);
+      if (bIdx != -1) {
+        final b = banks[bIdx];
+        banks[bIdx] = BankAccount(
+          id: b.id,
+          nameAr: b.nameAr,
+          nameEn: b.nameEn,
+          accountNumber: b.accountNumber,
+          balance: (b.balance - exp.amount).clamp(0.0, double.infinity),
+        );
+        await _persist('banks', banks);
+      }
     }
     await _persist('expenses', expenses);
     notifyListeners();
@@ -699,7 +842,7 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Banks Update
+  // Banks CRUD & Transfers
   Future<void> adjustBankBalance(String id, double newBalance) async {
     final idx = banks.indexWhere((b) => b.id == id);
     if (idx == -1) return;
@@ -713,6 +856,62 @@ class AppProvider extends ChangeNotifier {
     );
     await _persist('banks', banks);
     notifyListeners();
+  }
+
+  Future<void> addBankAccount(BankAccount bank) async {
+    banks.add(bank);
+    await _persist('banks', banks);
+    notifyListeners();
+  }
+
+  Future<void> deleteBankAccount(String id) async {
+    banks.removeWhere((b) => b.id == id);
+    await _persist('banks', banks);
+    notifyListeners();
+  }
+
+  Future<bool> transferBetweenBanks(String fromId, String toId, double amount) async {
+    if (fromId == toId || amount <= 0) return false;
+    final fromIdx = banks.indexWhere((b) => b.id == fromId);
+    final toIdx = banks.indexWhere((b) => b.id == toId);
+    if (fromIdx == -1 || toIdx == -1) return false;
+    final fromBank = banks[fromIdx];
+    final toBank = banks[toIdx];
+    if (fromBank.balance < amount) return false;
+
+    banks[fromIdx] = BankAccount(
+      id: fromBank.id,
+      nameAr: fromBank.nameAr,
+      nameEn: fromBank.nameEn,
+      accountNumber: fromBank.accountNumber,
+      balance: fromBank.balance - amount,
+    );
+    banks[toIdx] = BankAccount(
+      id: toBank.id,
+      nameAr: toBank.nameAr,
+      nameEn: toBank.nameEn,
+      accountNumber: toBank.accountNumber,
+      balance: toBank.balance + amount,
+    );
+    journals.insert(
+      0,
+      JournalEntry(
+        id: 'JRN-${700 + journals.length + 1}',
+        reference: 'TRF-${DateTime.now().millisecondsSinceEpoch % 10000}',
+        description: isAr
+            ? 'تحويل داخلي من ${fromBank.nameAr} إلى ${toBank.nameAr}'
+            : 'Internal transfer from ${fromBank.nameEn} to ${toBank.nameEn}',
+        date: DateTime.now(),
+        lines: [
+          JournalLine(account: isAr ? toBank.nameAr : toBank.nameEn, debit: amount, credit: 0),
+          JournalLine(account: isAr ? fromBank.nameAr : fromBank.nameEn, debit: 0, credit: amount),
+        ],
+      ),
+    );
+    await _persist('banks', banks);
+    await _persist('journals', journals);
+    notifyListeners();
+    return true;
   }
 
   // Backup / Restore JSON
@@ -806,6 +1005,7 @@ class AppProvider extends ChangeNotifier {
         customerPhone: '0531187420',
         description: 'نظام كاشير متكامل مع طابعات',
         subtotal: 24500,
+        paid: 28175,
         status: InvoiceStatus.paid,
         date: now.subtract(const Duration(days: 5)),
       ),

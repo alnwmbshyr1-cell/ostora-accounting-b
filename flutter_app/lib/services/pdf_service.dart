@@ -48,6 +48,8 @@ class PdfService {
     final theme = await _loadPdfTheme();
     final doc = pw.Document(theme: theme);
     final dateFmt = DateFormat('yyyy-MM-dd HH:mm');
+    final dayFmt = DateFormat('yyyy-MM-dd');
+    final invCur = invoice.currency.isNotEmpty ? invoice.currency : company.currency;
     final qrData = buildZatcaQrPayload(
       sellerName: company.companyName,
       vatNumber: company.taxNumber,
@@ -56,10 +58,36 @@ class PdfService {
       vatAmount: invoice.vat.toStringAsFixed(2),
     );
 
+    final tableHeaders = invoice.items.isNotEmpty
+        ? ['SKU', 'Item', 'Unit', 'Qty', 'Price', 'Disc%', 'VAT%', 'Total ($invCur)']
+        : ['Description', 'Subtotal', 'VAT (15%)', 'Total ($invCur)'];
+
+    final tableData = invoice.items.isNotEmpty
+        ? invoice.items
+            .map((it) => [
+                  it.sku.isEmpty ? '-' : it.sku,
+                  it.name.isEmpty ? '-' : it.name,
+                  it.unit,
+                  it.qty.toStringAsFixed(it.qty % 1 == 0 ? 0 : 2),
+                  it.price.toStringAsFixed(2),
+                  '${it.disc.toStringAsFixed(0)}%',
+                  '${it.vat.toStringAsFixed(0)}%',
+                  (it.lineTotal + it.lineVat).toStringAsFixed(2),
+                ])
+            .toList()
+        : [
+            [
+              invoice.description.isEmpty ? 'Accounting & Supply Services' : invoice.description,
+              invoice.subtotal.toStringAsFixed(2),
+              invoice.vat.toStringAsFixed(2),
+              invoice.total.toStringAsFixed(2),
+            ],
+          ];
+
     doc.addPage(
       pw.Page(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(28),
+        margin: const pw.EdgeInsets.all(26),
         build: (pw.Context ctx) {
           return pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -74,31 +102,33 @@ class PdfService {
                 child: pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
-                    pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.Text(
-                          company.companyName,
-                          style: pw.TextStyle(
-                            color: PdfColors.white,
-                            fontSize: 16,
-                            fontWeight: pw.FontWeight.bold,
+                    pw.Expanded(
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text(
+                            company.companyName,
+                            style: pw.TextStyle(
+                              color: PdfColors.white,
+                              fontSize: 15,
+                              fontWeight: pw.FontWeight.bold,
+                            ),
                           ),
-                        ),
-                        pw.SizedBox(height: 4),
-                        pw.Text(
-                          'VAT: ${company.taxNumber}  |  CR: ${company.crNumber}',
-                          style: const pw.TextStyle(color: PdfColors.white, fontSize: 9),
-                        ),
-                        pw.Text(
-                          '${company.phone}  |  ${company.email}',
-                          style: const pw.TextStyle(color: PdfColors.white, fontSize: 9),
-                        ),
-                        pw.Text(
-                          company.address,
-                          style: const pw.TextStyle(color: PdfColors.white, fontSize: 9),
-                        ),
-                      ],
+                          pw.SizedBox(height: 4),
+                          pw.Text(
+                            'VAT: ${company.taxNumber}  |  CR: ${company.crNumber}',
+                            style: const pw.TextStyle(color: PdfColors.white, fontSize: 9),
+                          ),
+                          pw.Text(
+                            '${company.phone}  |  ${company.email}',
+                            style: const pw.TextStyle(color: PdfColors.white, fontSize: 9),
+                          ),
+                          pw.Text(
+                            company.address,
+                            style: const pw.TextStyle(color: PdfColors.white, fontSize: 9),
+                          ),
+                        ],
+                      ),
                     ),
                     pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.end,
@@ -115,8 +145,17 @@ class PdfService {
                           'ID: ${invoice.id}',
                           style: const pw.TextStyle(color: PdfColors.white, fontSize: 11),
                         ),
+                        if (invoice.orderNo.isNotEmpty)
+                          pw.Text(
+                            'Order: ${invoice.orderNo}',
+                            style: const pw.TextStyle(color: PdfColors.white, fontSize: 9),
+                          ),
                         pw.Text(
-                          dateFmt.format(invoice.date),
+                          'Issue: ${dateFmt.format(invoice.date)}',
+                          style: const pw.TextStyle(color: PdfColors.white, fontSize: 9),
+                        ),
+                        pw.Text(
+                          'Due: ${dayFmt.format(invoice.dueDate)}',
                           style: const pw.TextStyle(color: PdfColors.white, fontSize: 9),
                         ),
                       ],
@@ -124,81 +163,127 @@ class PdfService {
                   ],
                 ),
               ),
-              pw.SizedBox(height: 18),
+              pw.SizedBox(height: 14),
 
               // Bill To + ZATCA QR Code
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Container(
-                    padding: const pw.EdgeInsets.all(12),
-                    decoration: pw.BoxDecoration(
-                      border: pw.Border.all(color: PdfColors.grey300),
-                      borderRadius: pw.BorderRadius.circular(8),
-                    ),
-                    child: pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.Text('BILL TO:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10)),
-                        pw.SizedBox(height: 4),
-                        pw.Text(invoice.customerName, style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
-                        pw.Text('Phone: ${invoice.customerPhone}', style: const pw.TextStyle(fontSize: 10)),
-                        pw.Text('Status: ${invoice.status.name.toUpperCase()}', style: const pw.TextStyle(fontSize: 10)),
-                      ],
+                  pw.Expanded(
+                    child: pw.Container(
+                      padding: const pw.EdgeInsets.all(12),
+                      margin: const pw.EdgeInsets.only(right: 12),
+                      decoration: pw.BoxDecoration(
+                        border: pw.Border.all(color: PdfColors.grey300),
+                        borderRadius: pw.BorderRadius.circular(8),
+                      ),
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text('BILL TO:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10)),
+                          pw.SizedBox(height: 4),
+                          pw.Text(invoice.customerName, style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+                          pw.Text(
+                            'Phone: ${invoice.customerPhone}${invoice.customerEmail.isNotEmpty ? '  |  ${invoice.customerEmail}' : ''}',
+                            style: const pw.TextStyle(fontSize: 9),
+                          ),
+                          if (invoice.customerVat.isNotEmpty)
+                            pw.Text('Customer VAT: ${invoice.customerVat}', style: const pw.TextStyle(fontSize: 9)),
+                          if (invoice.customerAddress.isNotEmpty)
+                            pw.Text('Address: ${invoice.customerAddress}', style: const pw.TextStyle(fontSize: 9)),
+                          pw.Text(
+                            'Status: ${invoice.status.name.toUpperCase()}  |  Method: ${invoice.paymentMethod}',
+                            style: const pw.TextStyle(fontSize: 9),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   pw.BarcodeWidget(
                     barcode: pw.Barcode.qrCode(),
                     data: qrData,
-                    width: 86,
-                    height: 86,
+                    width: 82,
+                    height: 82,
                   ),
                 ],
               ),
-              pw.SizedBox(height: 20),
+              pw.SizedBox(height: 16),
 
               // Line Item Table
               pw.TableHelper.fromTextArray(
-                headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+                headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: PdfColors.white, fontSize: 9),
+                cellStyle: const pw.TextStyle(fontSize: 9),
                 headerDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#0A3D2C')),
                 cellAlignment: pw.Alignment.centerLeft,
-                headers: ['Description', 'Subtotal', 'VAT (15%)', 'Total (${company.currency})'],
-                data: [
-                  [
-                    invoice.description.isEmpty ? 'Accounting & Supply Services' : invoice.description,
-                    invoice.subtotal.toStringAsFixed(2),
-                    invoice.vat.toStringAsFixed(2),
-                    invoice.total.toStringAsFixed(2),
-                  ],
-                ],
+                headers: tableHeaders,
+                data: tableData,
               ),
-              pw.SizedBox(height: 18),
+              pw.SizedBox(height: 14),
 
-              // Summary Totals
-              pw.Align(
-                alignment: pw.Alignment.centerRight,
-                child: pw.Container(
-                  width: 220,
-                  padding: const pw.EdgeInsets.all(12),
-                  decoration: pw.BoxDecoration(
-                    color: PdfColors.grey100,
-                    borderRadius: pw.BorderRadius.circular(8),
-                  ),
-                  child: pw.Column(
-                    children: [
-                      _summaryRow('Subtotal', '${invoice.subtotal.toStringAsFixed(2)} ${company.currency}'),
-                      pw.SizedBox(height: 4),
-                      _summaryRow('VAT 15%', '${invoice.vat.toStringAsFixed(2)} ${company.currency}'),
-                      pw.Divider(),
-                      _summaryRow(
-                        'TOTAL',
-                        '${invoice.total.toStringAsFixed(2)} ${company.currency}',
-                        bold: true,
+              // Notes / IBAN + Summary Totals
+              pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Expanded(
+                    child: pw.Padding(
+                      padding: const pw.EdgeInsets.only(right: 14),
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          if (invoice.iban.isNotEmpty) ...[
+                            pw.Text('Bank / IBAN:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
+                            pw.Text(invoice.iban, style: const pw.TextStyle(fontSize: 9)),
+                            pw.SizedBox(height: 6),
+                          ],
+                          if (invoice.notes.isNotEmpty) ...[
+                            pw.Text('Notes:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
+                            pw.Text(invoice.notes, style: const pw.TextStyle(fontSize: 9)),
+                            pw.SizedBox(height: 6),
+                          ],
+                          if (invoice.terms.isNotEmpty) ...[
+                            pw.Text('Terms:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
+                            pw.Text(invoice.terms, style: const pw.TextStyle(fontSize: 9)),
+                          ],
+                        ],
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                  pw.Container(
+                    width: 225,
+                    padding: const pw.EdgeInsets.all(12),
+                    decoration: pw.BoxDecoration(
+                      color: PdfColors.grey100,
+                      borderRadius: pw.BorderRadius.circular(8),
+                    ),
+                    child: pw.Column(
+                      children: [
+                        _summaryRow('Subtotal', '${invoice.subtotal.toStringAsFixed(2)} $invCur'),
+                        if (invoice.discount > 0) ...[
+                          pw.SizedBox(height: 3),
+                          _summaryRow('Discount', '-${invoice.discount.toStringAsFixed(2)} $invCur'),
+                        ],
+                        if (invoice.shipping > 0) ...[
+                          pw.SizedBox(height: 3),
+                          _summaryRow('Shipping', '${invoice.shipping.toStringAsFixed(2)} $invCur'),
+                        ],
+                        pw.SizedBox(height: 3),
+                        _summaryRow('VAT', '${invoice.vat.toStringAsFixed(2)} $invCur'),
+                        pw.Divider(),
+                        _summaryRow(
+                          'TOTAL',
+                          '${invoice.total.toStringAsFixed(2)} $invCur',
+                          bold: true,
+                        ),
+                        pw.SizedBox(height: 3),
+                        _summaryRow('Paid', '${invoice.paid.toStringAsFixed(2)} $invCur'),
+                        pw.SizedBox(height: 3),
+                        _summaryRow('Balance Due', '${invoice.remaining.toStringAsFixed(2)} $invCur', bold: true),
+                      ],
+                    ),
+                  ),
+                ],
               ),
               pw.Spacer(),
 
@@ -222,7 +307,7 @@ class PdfService {
                   ),
                 ],
               ),
-              pw.SizedBox(height: 16),
+              pw.SizedBox(height: 14),
 
               // ZATCA Footer
               pw.Container(
