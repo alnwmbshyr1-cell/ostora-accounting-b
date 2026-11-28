@@ -9,6 +9,8 @@ jobs:
   build-and-deploy:
     name: Build & Deploy Bundle
     runs-on: ubuntu-latest
+    env:
+      FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -27,7 +29,6 @@ jobs:
           npm run lint
           npm run test
           npx eslint firestore.rules
-
       - name: Build production web assets
         run: npm run build
 
@@ -38,7 +39,7 @@ jobs:
           path: dist
 
       - name: Deploy to Firebase Hosting (when FIREBASE_TOKEN is configured)
-        if: ${{ secrets.FIREBASE_TOKEN != '' }}
+        if: env.FIREBASE_TOKEN != ''
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
