@@ -1,16 +1,25 @@
-name: Deploy Web ERP
+name: Deploy Web ERP & Firestore
 
 on:
   workflow_dispatch:
   push:
     branches: [ "main" ]
 
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: deploy-web-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-deploy:
-    name: Build & Deploy Bundle
+    name: Verify, Build & Deploy
     runs-on: ubuntu-latest
     env:
       FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -24,11 +33,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Verify checks before build
+      - name: Run typecheck, unit tests & Firestore rules lint
         run: |
           npm run lint
           npm run test
           npx eslint firestore.rules
+
       - name: Build production web assets
         run: npm run build
 
@@ -37,11 +47,19 @@ jobs:
         with:
           name: ostora-erp-web-dist
           path: dist
+          retention-days: 14
 
-      - name: Deploy to Firebase Hosting (when FIREBASE_TOKEN is configured)
-        if: env.FIREBASE_TOKEN != ''
-        uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_TOKEN }}
-          channelId: live
+      - name: Deploy Hosting, Firestore Rules & Indexes to Firebase
+        if: env.FIREBASE_SERVICE_ACCOUNT != '' || env.FIREBASE_TOKEN != ''
+        run: |
+          set -euo pipefail
+          CRED_VAL="${FIREBASE_SERVICE_ACCOUNT:-$FIREBASE_TOKEN}"
+          if [[ "$CRED_VAL" == \{* ]]; then
+            printf '%s' "$CRED_VAL" > "$RUNNER_TEMP/firebase-sa.json"
+            export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+            unset FIREBASE_TOKEN
+          fi
+          npx --yes firebase-tools@latest deploy \
+            --project mimetic-cosine-h6shk \
+            --only hosting,firestore:rules,firestore:indexes \
+            --non-interactive

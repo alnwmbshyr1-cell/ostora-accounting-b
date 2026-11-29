@@ -42,7 +42,7 @@ import {
 import { computeUnifiedNetProfit, getExpenseBaseHalalas } from '../domain/accounting';
 import { fromHalalas, mulFxHalalas, toHalalas } from '../domain/halala';
 import { CurrencyCode, RouteId } from '../types/erp';
-import { DashboardQuickActionsFab } from '../components/DashboardQuickActionsFab';
+import { DashboardQuickActionsFab, QuickActionKind } from '../components/DashboardQuickActionsFab';
 import { PrivacyPolicyModal } from '../components/PrivacyPolicyModal';
 import { HealthScoreRing } from '../components/QrMatrix';
 import {
@@ -60,6 +60,7 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
   const t = strings[isAr ? 'ar' : 'en'];
   const [tourStep, setTourStep] = useState<number | null>(null);
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [quickTrigger, setQuickTrigger] = useState<{ kind: QuickActionKind; nonce: number } | null>(null);
   const enabledCurrencies = useMemo(
     () =>
       Array.from(
@@ -399,43 +400,63 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
       )}
 
       {/* Sales Period Strip: Today / Week / Month / Year + Today Profit + Total Purchases */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-        <div className="bg-white dark:bg-[#121E19] border border-[#C9A227]/35 rounded-[20px] p-4">
-          <span className="text-[11px] font-bold text-slate-500 block">{t.todaySales}</span>
+      <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 divide-y md:divide-y-0 md:divide-x rtl:md:divide-x-reverse divide-slate-100 dark:divide-[#1F332B] overflow-hidden">
+        <button
+          type="button"
+          onClick={() => hasPermission('invoices') && onNavigate('invoices')}
+          className="text-start p-4 hover:bg-slate-50/80 dark:hover:bg-[#172620] transition-colors cursor-pointer"
+        >
+          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">{t.todaySales}</span>
           <p className="text-base sm:text-lg font-extrabold font-mono tabular-nums text-[#0A3D2C] dark:text-[#C9A227] mt-1">
             {fmtDisp(execStats.todaySales)}
           </p>
-        </div>
-        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4">
-          <span className="text-[11px] font-bold text-slate-500 block">{isAr ? 'مبيعات الأسبوع' : 'Week Sales'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => hasPermission('invoices') && onNavigate('invoices')}
+          className="text-start p-4 hover:bg-slate-50/80 dark:hover:bg-[#172620] transition-colors cursor-pointer"
+        >
+          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">{isAr ? 'مبيعات الأسبوع' : 'Week Sales'}</span>
           <p className="text-base sm:text-lg font-extrabold font-mono tabular-nums text-slate-900 dark:text-white mt-1">
             {fmtDisp(execStats.weekSales)}
           </p>
-        </div>
-        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4">
-          <span className="text-[11px] font-bold text-slate-500 block">{isAr ? 'مبيعات الشهر' : 'Month Sales'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => hasPermission('reports') && onNavigate('reports')}
+          className="text-start p-4 hover:bg-slate-50/80 dark:hover:bg-[#172620] transition-colors cursor-pointer"
+        >
+          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">{isAr ? 'مبيعات الشهر' : 'Month Sales'}</span>
           <p className="text-base sm:text-lg font-extrabold font-mono tabular-nums text-slate-900 dark:text-white mt-1">
             {fmtDisp(execStats.monthSales)}
           </p>
-        </div>
-        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4">
-          <span className="text-[11px] font-bold text-slate-500 block">{isAr ? 'مبيعات السنة' : 'Year Sales'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => hasPermission('reports') && onNavigate('reports')}
+          className="text-start p-4 hover:bg-slate-50/80 dark:hover:bg-[#172620] transition-colors cursor-pointer"
+        >
+          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">{isAr ? 'مبيعات السنة' : 'Year Sales'}</span>
           <p className="text-base sm:text-lg font-extrabold font-mono tabular-nums text-slate-900 dark:text-white mt-1">
             {fmtDisp(execStats.yearSales)}
           </p>
-        </div>
-        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4">
-          <span className="text-[11px] font-bold text-slate-500 block">{t.todayProfit}</span>
-          <p className={`text-base sm:text-lg font-extrabold font-mono tabular-nums mt-1 ${todayKpis.todayProfit >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600'}`}>
+        </button>
+        <button
+          type="button"
+          onClick={() => hasPermission('reports') && onNavigate('reports')}
+          className="text-start p-4 hover:bg-slate-50/80 dark:hover:bg-[#172620] transition-colors cursor-pointer"
+        >
+          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">{t.todayProfit}</span>
+          <p className={`text-base sm:text-lg font-extrabold font-mono tabular-nums mt-1 ${todayKpis.todayProfit >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
             {fmtDisp(todayKpis.todayProfit)}
           </p>
-        </div>
+        </button>
         <button
           type="button"
           onClick={() => hasPermission('purchase_orders') && onNavigate('purchase_orders')}
-          className="text-start bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] hover:border-[#0A3D2C] dark:hover:border-[#C9A227] rounded-[20px] p-4 cursor-pointer transition-colors"
+          className="text-start p-4 hover:bg-slate-50/80 dark:hover:bg-[#172620] transition-colors cursor-pointer"
         >
-          <span className="text-[11px] font-bold text-slate-500 block">{isAr ? 'إجمالي المشتريات' : 'Total Purchases'}</span>
+          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">{isAr ? 'إجمالي المشتريات' : 'Total Purchases'}</span>
           <p className="text-base sm:text-lg font-extrabold font-mono tabular-nums text-amber-700 dark:text-[#C9A227] mt-1">
             {fmtDisp(execStats.totalPurchases)}
           </p>
@@ -499,9 +520,43 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
       {/* Quick Actions + Stock & Expiry Alerts Strip */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4 space-y-3">
-          <h3 className="text-xs font-extrabold text-slate-500">
-            {t.quickActions}
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-extrabold text-slate-500">
+              {t.quickActions}
+            </h3>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {hasPermission('invoices') && (
+                <button
+                  type="button"
+                  onClick={() => setQuickTrigger({ kind: 'invoice', nonce: Date.now() })}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0A3D2C] text-white text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0 hover:bg-[#083022]"
+                >
+                  <Plus className="w-3 h-3 text-[#C9A227]" />
+                  <span>{isAr ? 'فاتورة فورية' : 'Instant Invoice'}</span>
+                </button>
+              )}
+              {hasPermission('expenses') && (
+                <button
+                  type="button"
+                  onClick={() => setQuickTrigger({ kind: 'expense', nonce: Date.now() })}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#C9A227]/20 text-[#0A3D2C] dark:text-[#C9A227] text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0 hover:bg-[#C9A227]/30"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>{isAr ? 'مصروف فوري' : 'Instant Expense'}</span>
+                </button>
+              )}
+              {hasPermission('journals') && (
+                <button
+                  type="button"
+                  onClick={() => setQuickTrigger({ kind: 'journal', nonce: Date.now() })}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#1F332B] text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0 hover:border-[#0A3D2C] dark:hover:border-[#C9A227]"
+                >
+                  <Plus className="w-3 h-3 text-[#0A3D2C] dark:text-[#C9A227]" />
+                  <span>{isAr ? 'قيد فوري' : 'Instant Journal'}</span>
+                </button>
+              )}
+            </div>
+          </div>
           <div className="flex flex-wrap gap-2">
             {([
               { routeId: 'invoices' as RouteId, label: isAr ? 'فاتورة جديدة' : 'New Invoice', icon: FileText },
@@ -522,9 +577,9 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
                   <button
                     key={qa.routeId}
                     onClick={() => onNavigate(qa.routeId)}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#1F332B] hover:border-[#0A3D2C] dark:hover:border-[#C9A227] text-xs font-bold cursor-pointer transition-colors"
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#1F332B] hover:border-[#0A3D2C] dark:hover:border-[#C9A227] text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0"
                   >
-                    <QIcon className="w-3.5 h-3.5 text-[#0A3D2C] dark:text-[#C9A227]" />
+                    <QIcon className="w-3.5 h-3.5 text-[#0A3D2C] dark:text-[#C9A227] shrink-0" />
                     <span>{qa.label}</span>
                   </button>
                 );
@@ -537,35 +592,35 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
           <div className="flex items-center justify-between">
             <span className="text-xs font-extrabold text-slate-500">{isAr ? 'تنبيهات المخزون والصلاحية' : 'Inventory & Expiry'}</span>
             {hasPermission('inventory') && (
-              <button onClick={() => onNavigate('inventory')} className="text-xs font-bold text-[#0A3D2C] dark:text-[#C9A227] cursor-pointer">
+              <button onClick={() => onNavigate('inventory')} className="text-xs font-bold text-[#0A3D2C] dark:text-[#C9A227] hover:underline cursor-pointer whitespace-nowrap shrink-0">
                 {t.inventory}
               </button>
             )}
           </div>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-900/40">
+          <div className="grid grid-cols-2 divide-x rtl:divide-x-reverse divide-slate-100 dark:divide-[#1F332B] py-1">
+            <div className="pe-3">
               <span className="text-[11px] font-bold text-amber-800 dark:text-amber-300 block">{t.lowStock}</span>
-              <span className="text-lg font-extrabold font-mono tabular-nums text-amber-700 dark:text-[#C9A227]">
+              <span className="text-xl font-extrabold font-mono tabular-nums text-amber-700 dark:text-[#C9A227]">
                 {execStats.lowStockProducts.length}
               </span>
             </div>
-            <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/25 border border-rose-200 dark:border-rose-900/40">
+            <div className="ps-3">
               <span className="text-[11px] font-bold text-rose-700 dark:text-rose-300 block">{t.expiryAlerts}</span>
-              <span className="text-lg font-extrabold font-mono tabular-nums text-rose-700 dark:text-rose-400">
+              <span className="text-xl font-extrabold font-mono tabular-nums text-rose-700 dark:text-rose-400">
                 {execStats.expiringProducts.length}
               </span>
             </div>
           </div>
           {execStats.expiringProducts[0] ? (
-            <p className="text-[11px] text-rose-600 truncate">
+            <p className="text-[11px] text-rose-600 dark:text-rose-400 truncate border-t border-slate-100 dark:border-[#1F332B] pt-2">
               {execStats.expiringProducts[0].name} ({execStats.expiringProducts[0].expiryDate})
             </p>
           ) : execStats.lowStockProducts[0] ? (
-            <p className="text-[11px] text-amber-700 dark:text-amber-300 truncate">
+            <p className="text-[11px] text-amber-700 dark:text-amber-300 truncate border-t border-slate-100 dark:border-[#1F332B] pt-2 tabular-nums">
               {execStats.lowStockProducts[0].name} ({execStats.lowStockProducts[0].qty}/{execStats.lowStockProducts[0].minStock})
             </p>
           ) : (
-            <p className="text-[11px] text-emerald-700 dark:text-emerald-400">{t.insightHealthy}</p>
+            <p className="text-[11px] text-emerald-700 dark:text-emerald-400 border-t border-slate-100 dark:border-[#1F332B] pt-2">{t.insightHealthy}</p>
           )}
         </div>
       </div>
@@ -595,13 +650,13 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0A120F] border border-slate-100 dark:border-[#1F332B]">
+          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-slate-100 dark:divide-[#1F332B] border-y border-slate-100 dark:border-[#1F332B]">
+            <div className="py-3 sm:pe-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-500">{t.thisMonthRevenue}</span>
                 {monthlySummary.momDeltaPct !== null && (
                   <span
-                    className={`text-[11px] font-mono font-bold ${
+                    className={`text-[11px] font-mono font-bold tabular-nums ${
                       monthlySummary.momDeltaPct >= 0
                         ? 'text-emerald-600 dark:text-emerald-400'
                         : 'text-red-600 dark:text-red-400'
@@ -617,14 +672,14 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
               </p>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0A120F] border border-slate-100 dark:border-[#1F332B]">
+            <div className="py-3 sm:px-4">
               <span className="text-xs font-bold text-slate-500 block">{t.thisMonthExpenses}</span>
               <p className="mt-1 text-base sm:text-lg font-extrabold font-mono tabular-nums text-amber-700 dark:text-[#C9A227]">
                 {fmtDisp(monthlySummary.monthExpenses)}
               </p>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0A120F] border border-slate-100 dark:border-[#1F332B]">
+            <div className="py-3 sm:ps-4">
               <span className="text-xs font-bold text-slate-500 block">{t.thisMonthNet}</span>
               <p
                 className={`mt-1 text-base sm:text-lg font-extrabold font-mono tabular-nums ${
@@ -639,16 +694,16 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#0A120F] border border-slate-100 dark:border-[#1F332B] flex items-center justify-between text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-slate-100 dark:divide-[#1F332B]">
+            <div className="py-2 sm:pe-4 flex items-center justify-between gap-2 text-xs">
               <span className="font-bold text-slate-500">{isAr ? 'أفضل عميل هذا الشهر' : 'Best Customer This Month'}</span>
-              <span className="font-extrabold text-[#0A3D2C] dark:text-[#C9A227]">
+              <span className="font-extrabold font-mono tabular-nums text-[#0A3D2C] dark:text-[#C9A227] truncate">
                 {richMonth.bestCustomer ? `${richMonth.bestCustomer.name} (${fmtDisp(richMonth.bestCustomer.revenue)})` : '—'}
               </span>
             </div>
-            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#0A120F] border border-slate-100 dark:border-[#1F332B] flex items-center justify-between text-xs">
+            <div className="py-2 sm:ps-4 flex items-center justify-between gap-2 text-xs">
               <span className="font-bold text-slate-500">{isAr ? 'أكثر منتج طلباً هذا الشهر' : 'Top Product This Month'}</span>
-              <span className="font-extrabold text-[#0A3D2C] dark:text-[#C9A227]">
+              <span className="font-extrabold font-mono tabular-nums text-[#0A3D2C] dark:text-[#C9A227] truncate">
                 {richMonth.topProduct ? `${richMonth.topProduct.name} (${richMonth.topProduct.qty})` : '—'}
               </span>
             </div>
@@ -874,7 +929,18 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
             )}
           </div>
           {state.banks.length === 0 ? (
-            <p className="text-xs text-slate-500 py-8 text-center">{t.noData}</p>
+            <div className="py-8 text-center space-y-2.5">
+              <p className="text-xs text-slate-500">{t.noData}</p>
+              {hasPermission('banks') && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('banks')}
+                  className="px-4 py-2 rounded-xl bg-[#0A3D2C] text-white text-xs font-bold cursor-pointer"
+                >
+                  {t.banks}
+                </button>
+              )}
+            </div>
           ) : (
             <div className="space-y-2.5">
               {state.banks.slice(0, 5).map((b) => {
@@ -936,8 +1002,8 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0A120F] border border-slate-100 dark:border-[#1F332B] space-y-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-slate-100 dark:divide-[#1F332B] border-t border-slate-100 dark:border-[#1F332B] pt-3">
+          <div className="py-2 sm:pe-3 space-y-1">
             <span className="text-xs font-bold text-slate-500 block">{t.grossMarginLabel}</span>
             <p className={`text-lg font-extrabold font-mono tabular-nums ${performanceInsights.netMarginPct >= 15 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-[#C9A227]'}`}>
               {performanceInsights.netMarginPct}%
@@ -948,7 +1014,7 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
             </span>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0A120F] border border-slate-100 dark:border-[#1F332B] space-y-1">
+          <div className="py-2 sm:px-3 space-y-1">
             <span className="text-xs font-bold text-slate-500 block">{t.collectionRateLabel}</span>
             <p className={`text-lg font-extrabold font-mono tabular-nums ${performanceInsights.collectionRatePct >= 70 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
               {performanceInsights.collectionRatePct}%
@@ -959,7 +1025,7 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
             </span>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0A120F] border border-slate-100 dark:border-[#1F332B] space-y-1">
+          <div className="py-2 sm:px-3 space-y-1">
             <span className="text-xs font-bold text-slate-500 block">{t.expenseRatioLabel}</span>
             <p className={`text-lg font-extrabold font-mono tabular-nums ${performanceInsights.expenseRatioPct <= 60 ? 'text-[#0A3D2C] dark:text-[#C9A227]' : 'text-red-600 dark:text-red-400'}`}>
               {performanceInsights.expenseRatioPct}%
@@ -970,7 +1036,7 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
             </span>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0A120F] border border-slate-100 dark:border-[#1F332B] space-y-1">
+          <div className="py-2 sm:px-3 space-y-1 min-w-0">
             <span className="text-xs font-bold text-slate-500 block">{t.topCustomerLabel}</span>
             <p className="text-sm font-extrabold truncate">{performanceInsights.topCustomerName}</p>
             <span className="text-[11px] font-mono tabular-nums text-[#0A3D2C] dark:text-[#C9A227] block">
@@ -978,7 +1044,7 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
             </span>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0A120F] border border-slate-100 dark:border-[#1F332B] space-y-1">
+          <div className="py-2 sm:ps-3 space-y-1 min-w-0">
             <span className="text-xs font-bold text-slate-500 block">{t.topProductLabel}</span>
             <p className="text-sm font-extrabold truncate">{performanceInsights.topProductName}</p>
             <span className="text-[11px] font-mono tabular-nums text-slate-500 block">
@@ -989,23 +1055,23 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
       </div>
 
       {metrics.smartAlerts.length > 0 && (
-        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4 space-y-2.5">
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-5 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-[#C9A227]" />
               <h3 className="text-xs font-extrabold text-slate-500">{t.smartAlerts}</h3>
             </div>
             {hasPermission('ai_analytics') && (
-              <button onClick={() => onNavigate('ai_analytics')} className="text-xs font-bold text-[#0A3D2C] dark:text-[#C9A227] cursor-pointer">
+              <button onClick={() => onNavigate('ai_analytics')} className="text-xs font-bold text-[#0A3D2C] dark:text-[#C9A227] hover:underline cursor-pointer whitespace-nowrap shrink-0">
                 {t.ai_analytics}
               </button>
             )}
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x rtl:md:divide-x-reverse divide-slate-100 dark:divide-[#1F332B] border-t border-slate-100 dark:border-[#1F332B] pt-2">
             {metrics.smartAlerts.slice(0, 3).map((al) => (
               <div
                 key={al.id}
-                className="p-3 rounded-xl border border-slate-100 dark:border-[#1F332B] flex items-center justify-between gap-2"
+                className="py-2.5 md:px-3 first:md:ps-0 last:md:pe-0 flex items-center justify-between gap-2"
               >
                 <div className="min-w-0">
                   <p className="text-xs font-bold truncate">{isAr ? al.titleAr : al.titleEn}</p>
@@ -1014,7 +1080,7 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
                 {hasPermission(al.actionRoute) && (
                   <button
                     onClick={() => onNavigate(al.actionRoute)}
-                    className="px-2.5 py-1 rounded-lg bg-[#0A3D2C] text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-[#0A3D2C] text-white text-[11px] font-bold shrink-0 cursor-pointer whitespace-nowrap"
                   >
                     {t.takeAction}
                   </button>
@@ -1028,31 +1094,31 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
       {/* Top 5 Customers & Top 5 Selling Products */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {execStats.top5Customers.length > 0 && (
-          <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-5 space-y-3">
-            <div className="flex items-center justify-between">
+          <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-5 space-y-2">
+            <div className="flex items-center justify-between pb-1">
               <h3 className="text-base font-extrabold">{t.top5Customers}</h3>
               {hasPermission('customers') && (
                 <button
                   onClick={() => onNavigate('customers')}
-                  className="text-xs font-bold text-[#0A3D2C] dark:text-[#C9A227] hover:underline cursor-pointer"
+                  className="text-xs font-bold text-[#0A3D2C] dark:text-[#C9A227] hover:underline cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {t.customers}
                 </button>
               )}
             </div>
-            <div className="space-y-2">
+            <div className="divide-y divide-slate-100 dark:divide-[#1F332B]">
               {execStats.top5Customers.map((tc, idx) => (
                 <div
                   key={tc.customerId}
-                  className="p-3 rounded-2xl bg-slate-50 dark:bg-[#0A120F] border border-slate-100 dark:border-[#1F332B] flex items-center justify-between gap-3"
+                  className="py-2.5 flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-6 h-6 rounded-lg bg-[#0A3D2C] text-[#C9A227] font-mono text-xs font-extrabold flex items-center justify-center shrink-0">
+                    <span className="w-6 h-6 rounded-lg bg-[#0A3D2C] text-[#C9A227] font-mono text-xs font-extrabold tabular-nums flex items-center justify-center shrink-0">
                       {idx + 1}
                     </span>
                     <div className="min-w-0">
                       <p className="text-xs font-extrabold truncate">{tc.customerName}</p>
-                      <p className="text-[11px] text-slate-500 font-mono">
+                      <p className="text-[11px] text-slate-500 font-mono tabular-nums">
                         {tc.invoiceCount} {t.invoices}
                       </p>
                     </div>
@@ -1067,31 +1133,31 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
         )}
 
         {todayKpis.top5Products.length > 0 && (
-          <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-5 space-y-3">
-            <div className="flex items-center justify-between">
+          <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-5 space-y-2">
+            <div className="flex items-center justify-between pb-1">
               <h3 className="text-base font-extrabold">{t.top5Products}</h3>
               {hasPermission('inventory') && (
                 <button
                   onClick={() => onNavigate('inventory')}
-                  className="text-xs font-bold text-[#0A3D2C] dark:text-[#C9A227] hover:underline cursor-pointer"
+                  className="text-xs font-bold text-[#0A3D2C] dark:text-[#C9A227] hover:underline cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {t.inventory}
                 </button>
               )}
             </div>
-            <div className="space-y-2">
+            <div className="divide-y divide-slate-100 dark:divide-[#1F332B]">
               {todayKpis.top5Products.map((tp, idx) => (
                 <div
                   key={tp.productId}
-                  className="p-3 rounded-2xl bg-slate-50 dark:bg-[#0A120F] border border-slate-100 dark:border-[#1F332B] flex items-center justify-between gap-3"
+                  className="py-2.5 flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-6 h-6 rounded-lg bg-[#C9A227]/20 text-[#0A3D2C] dark:text-[#C9A227] font-mono text-xs font-extrabold flex items-center justify-center shrink-0">
+                    <span className="w-6 h-6 rounded-lg bg-[#C9A227]/20 text-[#0A3D2C] dark:text-[#C9A227] font-mono text-xs font-extrabold tabular-nums flex items-center justify-center shrink-0">
                       {idx + 1}
                     </span>
                     <div className="min-w-0">
                       <p className="text-xs font-extrabold truncate">{tp.productName}</p>
-                      <p className="text-[11px] text-slate-500 font-mono">
+                      <p className="text-[11px] text-slate-500 font-mono tabular-nums">
                         {tp.qtySold} {t.qty}
                       </p>
                     </div>
@@ -1112,13 +1178,22 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
             <h3 className="text-base font-extrabold">{t.latest10Invoices}</h3>
             <button
               onClick={() => onNavigate('invoices')}
-              className="text-xs font-bold text-[#0A3D2C] dark:text-[#C9A227] hover:underline cursor-pointer"
+              className="text-xs font-bold text-[#0A3D2C] dark:text-[#C9A227] hover:underline cursor-pointer whitespace-nowrap shrink-0"
             >
               {t.all}
             </button>
           </div>
           {todayKpis.latest10Invoices.length === 0 ? (
-            <p className="text-sm text-slate-500 py-6 text-center">{t.noData}</p>
+            <div className="py-8 text-center space-y-2.5">
+              <p className="text-sm text-slate-500">{t.noData}</p>
+              <button
+                type="button"
+                onClick={() => onNavigate('invoices')}
+                className="px-4 py-2 rounded-xl bg-[#0A3D2C] text-white text-xs font-bold cursor-pointer"
+              >
+                {isAr ? 'إنشاء أول فاتورة' : 'Create First Invoice'}
+              </button>
+            </div>
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-[#1F332B]">
               {todayKpis.latest10Invoices.map((inv) => {
@@ -1214,7 +1289,11 @@ export const DashboardScreen: React.FC<ScreenProps> = ({ store, onNavigate, onPr
         companyName={state.settings.companyName}
       />
 
-      <DashboardQuickActionsFab store={store} onPrintInvoice={onPrintInvoice} />
+      <DashboardQuickActionsFab
+        store={store}
+        onPrintInvoice={onPrintInvoice}
+        externalTrigger={quickTrigger}
+      />
     </div>
   );
 };

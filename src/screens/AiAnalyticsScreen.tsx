@@ -15,19 +15,44 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { HealthScoreRing } from '../components/QrMatrix';
 import { strings } from '../data/translations';
 import { computeAdvancedInsights, computeDetailedAiInsights } from '../domain/analytics';
 import { formatCurrency, formatCurrencyNumber } from '../utils/currencies';
 import { ScreenProps } from './types';
 
+interface GeminiForecastPoint {
+  monthLabel?: string;
+  month?: string;
+  projectedRevenue?: number;
+  expectedSales?: number;
+}
+
+type GeminiActionItem =
+  | string
+  | {
+      titleAr?: string;
+      titleEn?: string;
+      priority?: 'high' | 'medium' | 'low';
+    };
+
 interface GeminiAnalyticsPayload {
   enabled: boolean;
   message?: string;
   summaryAr?: string;
   summaryEn?: string;
-  forecast6m?: Array<{ month: string; expectedSales: number }>;
-  actionItems?: string[];
+  forecast?: GeminiForecastPoint[] | null;
+  forecast6m?: GeminiForecastPoint[] | null;
+  actionItems?: GeminiActionItem[];
 }
 
 export const AiAnalyticsScreen: React.FC<ScreenProps> = ({ store, onNavigate }) => {
@@ -75,17 +100,17 @@ export const AiAnalyticsScreen: React.FC<ScreenProps> = ({ store, onNavigate }) 
     return 0.02;
   }, [adv.last3MonthsRevenue]);
 
+  const aiForecastList = aiResult?.enabled ? (aiResult.forecast6m ?? aiResult.forecast ?? []) : [];
   const points =
-    aiResult?.enabled && aiResult.forecast6m && aiResult.forecast6m.length > 0
-      ? aiResult.forecast6m.slice(0, 6).map((f, idx) => ({
-          label: f.month || `M${idx + 1}`,
-          value: Math.max(0, Math.round(Number(f.expectedSales) || 0)),
+    aiForecastList && aiForecastList.length > 0
+      ? aiForecastList.slice(0, 6).map((f, idx) => ({
+          label: f.monthLabel || f.month || `M+${idx + 1}`,
+          value: Math.max(0, Math.round(Number(f.projectedRevenue ?? f.expectedSales) || 0)),
         }))
       : Array.from({ length: 6 }, (_, i) => ({
-          label: `M${i + 1}`,
+          label: `M+${i + 1}`,
           value: Math.max(0, Math.round(forecastBase * Math.pow(1 + historicalGrowthRate, i))),
         }));
-  const maxVal = Math.max(...points.map((p) => p.value), 1);
 
   const curMoProfit = detailed.monthComparison.currentRev - detailed.monthComparison.currentExp;
   const prevMoProfit = detailed.monthComparison.prevRev - detailed.monthComparison.prevExp;
@@ -198,16 +223,46 @@ export const AiAnalyticsScreen: React.FC<ScreenProps> = ({ store, onNavigate }) 
         )}
 
         {aiResult?.enabled && (
-          <div className="p-4 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/50 space-y-2.5 text-xs">
+          <div className="pt-3 border-t border-slate-100 dark:border-[#1F332B] space-y-3 text-xs">
             <p className="font-bold text-slate-800 dark:text-slate-100 leading-relaxed">
               {isAr ? aiResult.summaryAr : aiResult.summaryEn}
             </p>
             {aiResult.actionItems && aiResult.actionItems.length > 0 && (
-              <ul className="list-disc list-inside space-y-1 text-slate-600 dark:text-slate-300">
-                {aiResult.actionItems.map((item, idx) => (
-                  <li key={idx}>{item}</li>
-                ))}
-              </ul>
+              <div className="divide-y divide-slate-100 dark:divide-[#1F332B] border-t border-slate-100 dark:border-[#1F332B]">
+                {aiResult.actionItems.map((item, idx) => {
+                  const text =
+                    typeof item === 'string'
+                      ? item
+                      : isAr
+                      ? item.titleAr || item.titleEn || ''
+                      : item.titleEn || item.titleAr || '';
+                  const priority = typeof item === 'string' ? undefined : item.priority;
+                  const priorityLabel =
+                    priority === 'high'
+                      ? isAr ? 'أولوية عالية' : 'High'
+                      : priority === 'medium'
+                      ? isAr ? 'متوسطة' : 'Medium'
+                      : priority === 'low'
+                      ? isAr ? 'منخفضة' : 'Low'
+                      : '';
+                  const priorityColor =
+                    priority === 'high'
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : priority === 'medium'
+                      ? 'text-amber-700 dark:text-[#C9A227]'
+                      : 'text-emerald-700 dark:text-emerald-400';
+                  return (
+                    <div key={idx} className="py-2 flex items-center justify-between gap-3">
+                      <span className="text-slate-700 dark:text-slate-200 font-semibold">{text}</span>
+                      {priorityLabel && (
+                        <span className={`text-[11px] font-bold shrink-0 ${priorityColor}`}>
+                          {priorityLabel}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </div>
         )}
@@ -317,31 +372,31 @@ export const AiAnalyticsScreen: React.FC<ScreenProps> = ({ store, onNavigate }) 
 
       {/* Best Customers, Best Products (with Profit Margin), Slow-Moving Products */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4 space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4 space-y-2">
+          <div className="flex items-center justify-between pb-1">
             <h3 className="text-xs font-extrabold flex items-center gap-1.5 text-[#0A3D2C] dark:text-[#C9A227]">
               <Award className="w-4 h-4" />
               <span>{isAr ? 'أفضل العملاء إنفاقاً' : 'Top Customers'}</span>
             </h3>
-            <button onClick={() => onNavigate('customers')} className="text-[11px] font-bold text-slate-500 cursor-pointer">
+            <button onClick={() => onNavigate('customers')} className="text-[11px] font-bold text-slate-500 hover:underline cursor-pointer whitespace-nowrap shrink-0">
               {t.customers}
             </button>
           </div>
           {detailed.bestCustomers.length === 0 ? (
             <p className="text-xs text-slate-400 py-3">{t.noData}</p>
           ) : (
-            <div className="space-y-2">
+            <div className="divide-y divide-slate-100 dark:divide-[#1F332B]">
               {detailed.bestCustomers.map((c, idx) => (
-                <div key={c.customerId} className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#0A120F] flex items-center justify-between gap-2 text-xs">
+                <div key={c.customerId} className="py-2.5 flex items-center justify-between gap-2 text-xs">
                   <div className="min-w-0">
-                    <p className="font-bold truncate">
+                    <p className="font-bold truncate tabular-nums">
                       {idx + 1}. {c.customerName}
                     </p>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-slate-500 tabular-nums">
                       {c.invoiceCount} {isAr ? 'فاتورة' : 'invoices'}
                     </p>
                   </div>
-                  <span className="font-mono font-extrabold text-[#0A3D2C] dark:text-emerald-400 shrink-0">
+                  <span className="font-mono font-extrabold tabular-nums text-[#0A3D2C] dark:text-emerald-400 shrink-0">
                     {formatCurrency(c.totalSpent, cur, { isAr })}
                   </span>
                 </div>
@@ -350,32 +405,32 @@ export const AiAnalyticsScreen: React.FC<ScreenProps> = ({ store, onNavigate }) 
           )}
         </div>
 
-        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4 space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4 space-y-2">
+          <div className="flex items-center justify-between pb-1">
             <h3 className="text-xs font-extrabold flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
               <Sparkles className="w-4 h-4" />
               <span>{isAr ? 'الأصناف الأعلى مبيعاً وربحية' : 'Best Products & Margin'}</span>
             </h3>
-            <button onClick={() => onNavigate('inventory')} className="text-[11px] font-bold text-slate-500 cursor-pointer">
+            <button onClick={() => onNavigate('inventory')} className="text-[11px] font-bold text-slate-500 hover:underline cursor-pointer whitespace-nowrap shrink-0">
               {t.inventory}
             </button>
           </div>
           {detailed.bestProducts.length === 0 ? (
             <p className="text-xs text-slate-400 py-3">{t.noData}</p>
           ) : (
-            <div className="space-y-2">
+            <div className="divide-y divide-slate-100 dark:divide-[#1F332B]">
               {detailed.bestProducts.map((p) => (
-                <div key={p.productId} className="p-2.5 rounded-xl bg-emerald-500/5 border border-emerald-500/15 flex items-center justify-between gap-2 text-xs">
+                <div key={p.productId} className="py-2.5 flex items-center justify-between gap-2 text-xs">
                   <div className="min-w-0">
                     <p className="font-bold truncate">{p.name}</p>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-slate-500 tabular-nums">
                       {isAr ? `مباع: ${p.qtySold}` : `Sold: ${p.qtySold}`} ·{' '}
                       <span className="text-emerald-700 dark:text-emerald-400 font-bold">
                         {isAr ? `هامش ${p.marginPct}%` : `${p.marginPct}% margin`}
                       </span>
                     </p>
                   </div>
-                  <span className="font-mono font-extrabold text-[#0A3D2C] dark:text-[#C9A227] shrink-0">
+                  <span className="font-mono font-extrabold tabular-nums text-[#0A3D2C] dark:text-[#C9A227] shrink-0">
                     {formatCurrency(p.revenue, cur, { isAr })}
                   </span>
                 </div>
@@ -384,29 +439,29 @@ export const AiAnalyticsScreen: React.FC<ScreenProps> = ({ store, onNavigate }) 
           )}
         </div>
 
-        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4 space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4 space-y-2">
+          <div className="flex items-center justify-between pb-1">
             <h3 className="text-xs font-extrabold flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
               <TrendingDown className="w-4 h-4" />
               <span>{isAr ? 'أصناف بطيئة الحركة / راكدة' : 'Slow-Moving Stock'}</span>
             </h3>
-            <button onClick={() => onNavigate('inventory')} className="text-[11px] font-bold text-slate-500 cursor-pointer">
+            <button onClick={() => onNavigate('inventory')} className="text-[11px] font-bold text-slate-500 hover:underline cursor-pointer whitespace-nowrap shrink-0">
               {t.inventory}
             </button>
           </div>
           {detailed.slowMovingProducts.length === 0 ? (
             <p className="text-xs text-slate-400 py-3">{t.noData}</p>
           ) : (
-            <div className="space-y-2">
+            <div className="divide-y divide-slate-100 dark:divide-[#1F332B]">
               {detailed.slowMovingProducts.map((p) => (
-                <div key={p.productId} className="p-2.5 rounded-xl bg-amber-500/5 border border-amber-500/20 flex items-center justify-between gap-2 text-xs">
+                <div key={p.productId} className="py-2.5 flex items-center justify-between gap-2 text-xs">
                   <div className="min-w-0">
                     <p className="font-bold truncate">{p.name}</p>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-slate-500 tabular-nums">
                       {isAr ? `رصيد راكد: ${p.currentStock}` : `On hand: ${p.currentStock}`} · {isAr ? `هامش ${p.marginPct}%` : `${p.marginPct}% margin`}
                     </p>
                   </div>
-                  <span className="font-mono font-bold text-amber-700 dark:text-[#C9A227] shrink-0">
+                  <span className="font-mono font-bold tabular-nums text-amber-700 dark:text-[#C9A227] shrink-0">
                     {isAr ? `${p.qtySold} مبيعة` : `${p.qtySold} sold`}
                   </span>
                 </div>
@@ -442,14 +497,14 @@ export const AiAnalyticsScreen: React.FC<ScreenProps> = ({ store, onNavigate }) 
                   {detailed.stockoutPredictions.map((p) => (
                     <tr key={p.productId}>
                       <td className="py-2 font-bold">{p.name}</td>
-                      <td className="py-2 text-end font-mono">{p.currentStock}</td>
-                      <td className="py-2 text-end font-mono">{p.dailyVelocity}</td>
+                      <td className="py-2 text-end font-mono tabular-nums">{p.currentStock}</td>
+                      <td className="py-2 text-end font-mono tabular-nums">{p.dailyVelocity}</td>
                       <td className="py-2 text-end">
                         <span
-                          className={`px-2 py-0.5 rounded-md font-mono font-bold ${
+                          className={`font-mono font-bold tabular-nums ${
                             (p.daysUntilStockout ?? 99) <= 7
-                              ? 'bg-rose-500/15 text-rose-600'
-                              : 'bg-amber-500/15 text-amber-700 dark:text-[#C9A227]'
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : 'text-amber-700 dark:text-[#C9A227]'
                           }`}
                         >
                           {p.daysUntilStockout} {isAr ? 'يوم' : 'd'}
@@ -463,8 +518,8 @@ export const AiAnalyticsScreen: React.FC<ScreenProps> = ({ store, onNavigate }) 
           )}
         </div>
 
-        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4 space-y-3">
-          <h3 className="text-sm font-extrabold flex items-center gap-2 text-[#0A3D2C] dark:text-[#C9A227]">
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4 space-y-2">
+          <h3 className="text-sm font-extrabold flex items-center gap-2 text-[#0A3D2C] dark:text-[#C9A227] pb-1">
             <Lightbulb className="w-4 h-4 text-[#C9A227]" />
             <span>{isAr ? 'توصيات ذكية قابلة للتنفيذ' : 'Actionable AI Recommendations'}</span>
           </h3>
@@ -473,20 +528,20 @@ export const AiAnalyticsScreen: React.FC<ScreenProps> = ({ store, onNavigate }) 
               {isAr ? 'الأداء التشغيلي متوازن حالياً ✓' : 'Operations look well-balanced ✓'}
             </p>
           ) : (
-            <div className="space-y-2.5">
+            <div className="divide-y divide-slate-100 dark:divide-[#1F332B]">
               {detailed.recommendations.map((rec) => (
                 <div
                   key={rec.id}
-                  className="p-3 rounded-xl bg-slate-50 dark:bg-[#0A120F] border border-slate-200 dark:border-[#1F332B] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                  className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                 >
-                  <div className="space-y-0.5">
-                    <p className="text-xs font-extrabold">{isAr ? rec.titleAr : rec.titleEn}</p>
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="text-xs font-extrabold truncate">{isAr ? rec.titleAr : rec.titleEn}</p>
                     <p className="text-[11px] text-slate-500">{isAr ? rec.detailAr : rec.detailEn}</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => onNavigate(rec.actionRoute)}
-                    className="px-3 py-1.5 rounded-lg bg-[#C9A227] text-slate-950 text-xs font-extrabold shrink-0 cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-[#C9A227] text-slate-950 text-xs font-extrabold shrink-0 cursor-pointer whitespace-nowrap"
                   >
                     {t.takeAction}
                   </button>
@@ -499,30 +554,30 @@ export const AiAnalyticsScreen: React.FC<ScreenProps> = ({ store, onNavigate }) 
 
       {/* Predictive Risk Radar: Overdue Customers, Expiring Stock, Loss Branches */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4 space-y-2.5">
-          <div className="flex items-center justify-between">
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4 space-y-2">
+          <div className="flex items-center justify-between pb-1">
             <h3 className="text-xs font-extrabold flex items-center gap-1.5 text-rose-600 dark:text-rose-400">
               <Users className="w-4 h-4" />
               <span>{isAr ? 'تنبيه عملاء متوقع تأخرهم' : 'Overdue-Risk Customers'}</span>
             </h3>
-            <button onClick={() => onNavigate('customers')} className="text-[11px] font-bold text-[#0A3D2C] dark:text-[#C9A227] cursor-pointer">
+            <button onClick={() => onNavigate('customers')} className="text-[11px] font-bold text-[#0A3D2C] dark:text-[#C9A227] hover:underline cursor-pointer whitespace-nowrap shrink-0">
               {t.customers}
             </button>
           </div>
           {adv.overdueRiskCustomers.length === 0 ? (
             <p className="text-xs text-slate-400 py-3">{isAr ? 'لا توجد مخاطر تأخير عملاء حالياً' : 'No customer delay risks detected'}</p>
           ) : (
-            <div className="space-y-2">
+            <div className="divide-y divide-slate-100 dark:divide-[#1F332B]">
               {adv.overdueRiskCustomers.map((c) => (
-                <div key={c.customerId} className="p-2.5 rounded-xl bg-rose-500/5 border border-rose-500/20 text-xs flex justify-between gap-2">
+                <div key={c.customerId} className="py-2.5 text-xs flex justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-bold truncate">{c.name}</p>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-slate-500 tabular-nums">
                       {isAr ? `فواتير متأخرة: ${c.overdueInvoicesCount}` : `Overdue: ${c.overdueInvoicesCount}`}
                       {c.creditLimit ? ` · ${c.utilizationPct}% ${t.creditLimit}` : ''}
                     </p>
                   </div>
-                  <span className="font-mono font-extrabold text-rose-600 shrink-0">
+                  <span className="font-mono font-extrabold tabular-nums text-rose-600 dark:text-rose-400 shrink-0">
                     {formatCurrency(c.debt, cur, { isAr })}
                   </span>
                 </div>
@@ -531,22 +586,22 @@ export const AiAnalyticsScreen: React.FC<ScreenProps> = ({ store, onNavigate }) 
           )}
         </div>
 
-        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4 space-y-2.5">
-          <div className="flex items-center justify-between">
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4 space-y-2">
+          <div className="flex items-center justify-between pb-1">
             <h3 className="text-xs font-extrabold flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
               <Package className="w-4 h-4" />
               <span>{isAr ? 'أصناف ستنتهي أو قريبة الانتهاء' : 'Low-Stock & Expiring Items'}</span>
             </h3>
-            <button onClick={() => onNavigate('inventory')} className="text-[11px] font-bold text-[#0A3D2C] dark:text-[#C9A227] cursor-pointer">
+            <button onClick={() => onNavigate('inventory')} className="text-[11px] font-bold text-[#0A3D2C] dark:text-[#C9A227] hover:underline cursor-pointer whitespace-nowrap shrink-0">
               {t.inventory}
             </button>
           </div>
           {adv.stockAndExpiryAlerts.length === 0 ? (
             <p className="text-xs text-slate-400 py-3">{isAr ? 'المخزون والصلاحيات مستقرة' : 'Stock and expiry healthy'}</p>
           ) : (
-            <div className="space-y-2">
+            <div className="divide-y divide-slate-100 dark:divide-[#1F332B]">
               {adv.stockAndExpiryAlerts.slice(0, 4).map((p) => (
-                <div key={p.productId} className="p-2.5 rounded-xl bg-amber-500/5 border border-amber-500/20 text-xs flex justify-between gap-2">
+                <div key={p.productId} className="py-2.5 text-xs flex justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-bold truncate">{p.name}</p>
                     <p className="text-[11px] text-slate-500">
@@ -557,20 +612,20 @@ export const AiAnalyticsScreen: React.FC<ScreenProps> = ({ store, onNavigate }) 
                         : isAr ? `رصيد منخفض (${p.qty})` : `Low qty (${p.qty})`}
                     </p>
                   </div>
-                  <span className="font-mono font-bold text-amber-700 dark:text-[#C9A227] shrink-0">{p.qty}</span>
+                  <span className="font-mono font-bold tabular-nums text-amber-700 dark:text-[#C9A227] shrink-0">{p.qty}</span>
                 </div>
               ))}
             </div>
           )}
         </div>
 
-        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4 space-y-2.5">
-          <div className="flex items-center justify-between">
+        <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-4 space-y-2">
+          <div className="flex items-center justify-between pb-1">
             <h3 className="text-xs font-extrabold flex items-center gap-1.5 text-[#0A3D2C] dark:text-[#C9A227]">
               <Building2 className="w-4 h-4" />
               <span>{isAr ? 'مراقبة ربحية الفروع (فروع خاسرة)' : 'Loss-Making Branches Alert'}</span>
             </h3>
-            <button onClick={() => onNavigate('reports')} className="text-[11px] font-bold text-[#0A3D2C] dark:text-[#C9A227] cursor-pointer">
+            <button onClick={() => onNavigate('reports')} className="text-[11px] font-bold text-[#0A3D2C] dark:text-[#C9A227] hover:underline cursor-pointer whitespace-nowrap shrink-0">
               {t.reports}
             </button>
           </div>
@@ -579,16 +634,16 @@ export const AiAnalyticsScreen: React.FC<ScreenProps> = ({ store, onNavigate }) 
               {isAr ? 'جميع الفروع تحقق أرباحاً أو متوازنة ✓' : 'All active branches are profitable ✓'}
             </p>
           ) : (
-            <div className="space-y-2">
+            <div className="divide-y divide-slate-100 dark:divide-[#1F332B]">
               {adv.lossMakingBranches.map((b) => (
-                <div key={b.branchId} className="p-2.5 rounded-xl bg-rose-500/5 border border-rose-500/20 text-xs flex justify-between gap-2">
+                <div key={b.branchId} className="py-2.5 text-xs flex justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-bold truncate">{b.name}</p>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-slate-500 tabular-nums">
                       {t.revenueLabel}: {formatCurrencyNumber(b.revenue, cur)} · {t.expensesLabel}: {formatCurrencyNumber(b.expenses, cur)}
                     </p>
                   </div>
-                  <span className="font-mono font-extrabold text-rose-600 shrink-0">
+                  <span className="font-mono font-extrabold tabular-nums text-rose-600 dark:text-rose-400 shrink-0">
                     {formatCurrency(b.netResult, cur, { isAr })}
                   </span>
                 </div>
@@ -598,25 +653,69 @@ export const AiAnalyticsScreen: React.FC<ScreenProps> = ({ store, onNavigate }) 
         </div>
       </div>
 
-      {/* 6-Month Projection Chart */}
+      {/* 6-Month Projection Chart (Interactive Recharts AreaChart) */}
       <div className="bg-white dark:bg-[#121E19] border border-slate-200 dark:border-[#1F332B] rounded-[20px] p-5 space-y-4">
-        <h3 className="text-base font-extrabold">{t.forecast6m}</h3>
-        <div className="grid grid-cols-6 gap-3 items-end h-44 pt-4">
-          {points.map((pt) => {
-            const hPct = Math.max(18, Math.round((pt.value / maxVal) * 100));
-            return (
-              <div key={pt.label} className="flex flex-col items-center justify-end h-full gap-1.5">
-                <span className="text-[10px] font-mono font-bold text-slate-500 tabular-nums">
-                  {(pt.value / 1000).toFixed(1)}k
-                </span>
-                <div
-                  className="w-full max-w-[44px] rounded-t-xl bg-[#0A3D2C] dark:bg-[#C9A227] transition-all"
-                  style={{ height: `${hPct}%` }}
-                />
-                <span className="text-xs font-mono font-bold">{pt.label}</span>
-              </div>
-            );
-          })}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-extrabold">{t.forecast6m}</h3>
+          <span className="text-xs font-mono text-slate-500">
+            {aiForecastList.length > 0
+              ? isAr ? 'مدعوم بتوقعات Gemini AI' : 'Powered by Gemini AI'
+              : isAr ? 'نموذج الاتجاه التاريخي (3 أشهر)' : '3-Month Weighted Trend'}
+          </span>
+        </div>
+        <div className="h-56 w-full" dir="ltr">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={points} margin={{ top: 10, right: 12, left: -10, bottom: 0 }}>
+              <defs>
+                <linearGradient id="aiForecastFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#C9A227" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="#0A3D2C" stopOpacity={0.02} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" vertical={false} />
+              <XAxis
+                dataKey="label"
+                tick={{ fontSize: 11, fill: '#64748B', fontWeight: 700 }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <YAxis
+                tick={{ fontSize: 10, fill: '#64748B', fontFamily: 'JetBrains Mono, monospace' }}
+                axisLine={false}
+                tickLine={false}
+                width={52}
+                tickFormatter={(v: number) =>
+                  v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : String(Math.round(v))
+                }
+              />
+              <Tooltip
+                content={({ active, payload }) => {
+                  if (!active || !payload || payload.length === 0) return null;
+                  const pt = payload[0]?.payload as { label: string; value: number };
+                  if (!pt) return null;
+                  return (
+                    <div
+                      dir={isAr ? 'rtl' : 'ltr'}
+                      className="rounded-xl bg-white dark:bg-[#0D1613] border border-slate-200 dark:border-[#1F332B] shadow-xl px-3.5 py-2.5 text-xs space-y-1"
+                    >
+                      <p className="font-extrabold text-slate-700 dark:text-slate-200">{pt.label}</p>
+                      <p className="font-mono font-extrabold tabular-nums text-[#0A3D2C] dark:text-[#C9A227]">
+                        {formatCurrency(pt.value, cur, { isAr })}
+                      </p>
+                    </div>
+                  );
+                }}
+              />
+              <Area
+                type="monotone"
+                dataKey="value"
+                stroke={state.settings.isDarkMode ? '#C9A227' : '#0A3D2C'}
+                strokeWidth={2.5}
+                fill="url(#aiForecastFill)"
+                dot={{ r: 3.5, fill: '#C9A227', stroke: '#0A3D2C', strokeWidth: 1.5 }}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
         </div>
       </div>
 

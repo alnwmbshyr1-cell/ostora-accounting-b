@@ -75,6 +75,7 @@ export default function App() {
   const [batchPrintItems, setBatchPrintItems] = useState<BatchPrintItem[]>([]);
   const [smartQuery, setSmartQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
+  const [activeSearchIdx, setActiveSearchIdx] = useState(0);
   const smartSearchInputRef = useRef<HTMLInputElement>(null);
   const smartSearchBoxRef = useRef<HTMLDivElement>(null);
 
@@ -641,6 +642,7 @@ export default function App() {
                         <button
                           key={item.id}
                           onClick={() => navigateTo(item.id)}
+                          aria-current={active ? 'page' : undefined}
                           title={item.label}
                           className={`w-full flex items-center ${
                             sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-3'
@@ -708,14 +710,25 @@ export default function App() {
                   onFocus={() => setSearchFocused(true)}
                   onChange={(e) => {
                     setSmartQuery(e.target.value);
+                    setActiveSearchIdx(0);
                     setSearchFocused(true);
                   }}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && smartSearchResults.length > 0) {
-                      const top = smartSearchResults[0];
-                      navigateTo(top.route);
-                      setSmartQuery('');
-                      setSearchFocused(false);
+                    if (smartSearchResults.length === 0) return;
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setActiveSearchIdx((prev) => (prev + 1) % smartSearchResults.length);
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setActiveSearchIdx((prev) => (prev - 1 + smartSearchResults.length) % smartSearchResults.length);
+                    } else if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const chosen = smartSearchResults[activeSearchIdx] ?? smartSearchResults[0];
+                      if (chosen) {
+                        navigateTo(chosen.route);
+                        setSmartQuery('');
+                        setSearchFocused(false);
+                      }
                     }
                   }}
                   placeholder={t.smartSearchPlaceholder}
@@ -727,6 +740,7 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       setSmartQuery('');
+                      setActiveSearchIdx(0);
                       smartSearchInputRef.current?.focus();
                     }}
                     aria-label={t.cancel}
@@ -757,7 +771,7 @@ export default function App() {
                             navigateTo(item.id);
                             setSearchFocused(false);
                           }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#0A120F] border border-slate-200 dark:border-[#1F332B] hover:border-[#0A3D2C] dark:hover:border-[#C9A227] text-xs font-bold cursor-pointer transition-colors"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#0A120F] border border-slate-200 dark:border-[#1F332B] hover:border-[#0A3D2C] dark:hover:border-[#C9A227] text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0"
                         >
                           <Icon className="w-3.5 h-3.5 text-[#0A3D2C] dark:text-[#C9A227]" />
                           <span>{item.label}</span>
@@ -774,9 +788,10 @@ export default function App() {
                     <p className="p-4 text-xs text-slate-500 text-center">{t.smartSearchNoResults}</p>
                   ) : (
                     <div className="divide-y divide-slate-100 dark:divide-[#1F332B]">
-                      {smartSearchResults.map((res) => (
+                      {smartSearchResults.map((res, idx) => (
                         <div
                           key={res.key}
+                          onMouseEnter={() => setActiveSearchIdx(idx)}
                           onClick={() => {
                             navigateTo(res.route);
                             setSmartQuery('');
@@ -792,7 +807,11 @@ export default function App() {
                               setSearchFocused(false);
                             }
                           }}
-                          className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-start hover:bg-slate-50 dark:hover:bg-[#1A2C24] transition-colors cursor-pointer"
+                          className={`w-full px-4 py-2.5 flex items-center justify-between gap-3 text-start transition-colors cursor-pointer ${
+                            idx === activeSearchIdx
+                              ? 'bg-emerald-50/70 dark:bg-[#1A2C24]'
+                              : 'hover:bg-slate-50 dark:hover:bg-[#1A2C24]'
+                          }`}
                         >
                           <div className="min-w-0">
                             <p className="text-xs sm:text-sm font-bold truncate">{res.title}</p>
@@ -871,17 +890,11 @@ export default function App() {
               </div>
             )}
 
-            <div className="mb-4 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <h1 className="text-xl font-extrabold truncate">{t[route]}</h1>
-                {state.settings.countryCode && (
-                  <span className="hidden sm:inline-block px-2 py-0.5 rounded-md bg-slate-200/70 dark:bg-[#1A2C24] text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300">
-                    {state.settings.countryCode}
-                  </span>
-                )}
-              </div>
-              <span className="text-xs text-slate-500 font-mono shrink-0">
-                {roleText} · {state.settings.currency} ·{' '}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h1 className="text-xl font-extrabold truncate">{t[route]}</h1>
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums whitespace-nowrap shrink-0">
+                {roleText}
+                {state.settings.countryCode ? ` · ${state.settings.countryCode}` : ''} · {state.settings.currency} ·{' '}
                 {user
                   ? syncStatus === 'syncing'
                     ? t.syncingCloud

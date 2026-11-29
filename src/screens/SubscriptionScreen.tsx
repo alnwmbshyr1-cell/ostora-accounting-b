@@ -240,12 +240,12 @@ export const SubscriptionScreen: React.FC<ScreenProps> = ({ store }) => {
     subVat.toFixed(2),
   );
 
-  const statusBadgeClass =
+  const statusTextClass =
     meta.status === 'active'
-      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
+      ? 'text-emerald-300'
       : meta.status === 'expired'
-      ? 'bg-amber-500/20 text-amber-300 border-amber-400/30'
-      : 'bg-rose-500/20 text-rose-300 border-rose-400/30';
+      ? 'text-amber-300'
+      : 'text-rose-300';
 
   const statusLabel =
     meta.status === 'active'
@@ -260,8 +260,8 @@ export const SubscriptionScreen: React.FC<ScreenProps> = ({ store }) => {
       <div className="bg-[#0A3D2C] text-white rounded-[20px] p-6 flex flex-col md:flex-row items-center justify-between gap-6">
         <div className="space-y-2 text-center md:text-start">
           <div className="inline-flex items-center gap-2">
-            <ShieldCheck className="w-7 h-7 text-[#C9A227]" />
-            <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${statusBadgeClass}`}>
+            <ShieldCheck className="w-6 h-6 text-[#C9A227]" />
+            <span className={`text-xs font-extrabold ${statusTextClass}`}>
               {statusLabel}
             </span>
           </div>

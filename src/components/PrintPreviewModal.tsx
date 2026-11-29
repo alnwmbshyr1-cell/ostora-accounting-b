@@ -317,10 +317,10 @@ export const PrintPreviewModal: React.FC<PrintPreviewProps> = ({
                       {isAr ? 'بيانات ZATCA المرحلة الأولى (TLV Base64)' : 'ZATCA Phase-1 TLV Decoded Tags'}
                     </span>
                     <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      className={`text-xs font-bold ${
                         zatcaValidation.isCompliant
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-amber-100 text-amber-800'
+                          ? 'text-emerald-700'
+                          : 'text-amber-700'
                       }`}
                     >
                       {zatcaValidation.isCompliant

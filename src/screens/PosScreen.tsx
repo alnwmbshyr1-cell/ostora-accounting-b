@@ -730,8 +730,8 @@ export const PosScreen: React.FC<ScreenProps> = ({ store, onPrintInvoice }) => {
               <h2 className="text-sm font-extrabold flex items-center gap-2">
                 <ShoppingCart className="w-4 h-4 text-[#0A3D2C] dark:text-[#C9A227]" />
                 <span>{isAr ? 'سلة نقطة البيع' : 'POS Cart'}</span>
-                <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-[#0A3D2C]/10 text-[#0A3D2C] dark:text-[#C9A227]">
-                  {cart.reduce((s, c) => s + c.qty, 0)}
+                <span className="text-xs font-mono font-extrabold tabular-nums text-[#0A3D2C] dark:text-[#C9A227]">
+                  · {cart.reduce((s, c) => s + c.qty, 0)}
                 </span>
               </h2>
               {cart.length > 0 && (

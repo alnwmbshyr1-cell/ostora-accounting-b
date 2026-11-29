@@ -83,7 +83,7 @@ export const AuthOnboardingFlow: React.FC<AuthOnboardingFlowProps> = ({
         </div>
         <h1 className="text-3xl font-extrabold tracking-tight">{t.appName}</h1>
         <p className="text-sm text-[#C9A227] font-semibold mt-2">
-          🛡️ Legend of Accounting · Ostora Systems
+          Legend of Accounting · Ostora Systems
         </p>
       </div>
     );
@@ -279,8 +279,13 @@ export const AuthOnboardingFlow: React.FC<AuthOnboardingFlowProps> = ({
         </div>
 
         <div className="text-center space-y-2">
-          <div className="w-16 h-16 rounded-2xl bg-[#0A3D2C] mx-auto flex items-center justify-center text-3xl">
-            🛡️
+          <div className="w-16 h-16 rounded-2xl border-2 border-[#C9A227]/60 bg-[#0A3D2C] mx-auto overflow-hidden shadow-md">
+            <img
+              src={appIconImg}
+              alt="Ostora Accounting"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
           </div>
           <h1 className="text-2xl font-extrabold">{t.appName}</h1>
           <p className="text-xs text-slate-500">

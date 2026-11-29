@@ -48,10 +48,25 @@ npm run build
 > **ملاحظة أمنية (Firebase Security Rules Reminder):**  
 > تأكد من مراجعة قواعد `firestore.rules` واختبارها وفق سياسات مؤسستك ونشرها عبر Firebase CLI قبل الإطلاق الإنتاجي العام.
 
----
+## الرفع إلى GitHub والنشر التلقائي / GitHub Push & CI/CD
 
-## GitHub Actions CI/CD
+### 1. رفع المشروع إلى مستودع GitHub / Push to GitHub
+```bash
+git init -b main
+git add .
+git commit -m "feat: Ostora ERP web, Firestore rules, and Flutter suite"
+git remote add origin https://github.com/<USERNAME>/<REPO_NAME>.git
+git push -u origin main
+```
 
+### 2. أسرار النشر في GitHub / GitHub Repository Secrets
+لتمكين النشر التلقائي إلى Firebase Hosting + Firestore Rules + Indexes عند كل Push على `main`:
+افتح **Settings → Secrets and variables → Actions** وأضف أحد السرّين التاليين:
+- `FIREBASE_SERVICE_ACCOUNT` *(موصى به / Recommended)*: محتوى ملف JSON لحساب الخدمة (Service Account).
+- أو `FIREBASE_TOKEN`: رمز Firebase CI Token (أو محتوى Service Account JSON).
+
+### 3. مسارات العمل / GitHub Workflows
 - **`.github/workflows/test.yml`**: فحص تلقائي عند كل Push أو Pull Request على `main` يشمل `tsc --noEmit`، اختبارات `vitest`، فحص `firestore.rules`، وبناء الإنتاج `vite build`.
-- **`.github/workflows/deploy.yml`**: سير عمل لبناء الحزمة النهائية وتجهيز النشر على Firebase Hosting.
-- **`.github/workflows/dart.yml`**: بناء وفحص تطبيق Flutter (Android APK/AAB & iOS).
+- **`.github/workflows/deploy.yml`**: بناء الحزمة النهائية ونشر Firebase Hosting وقواعد وفهارس Firestore تلقائياً إلى المشروع المرتبط في `.firebaserc`.
+- **`.github/workflows/dart.yml`**: بناء وفحص تطبيق Flutter (Android APK/AAB).
+

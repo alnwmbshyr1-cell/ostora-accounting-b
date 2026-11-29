@@ -29,16 +29,18 @@ import {
 import { DEFAULT_ENABLED_CURRENCIES, formatCurrency, formatCurrencyNumber } from '../utils/currencies';
 import { resolveEffectiveTaxRate } from '../utils/taxRegimes';
 
-type QuickActionKind = 'invoice' | 'expense' | 'journal';
+export type QuickActionKind = 'invoice' | 'expense' | 'journal';
 
 interface DashboardQuickActionsFabProps {
   store: ErpStore;
   onPrintInvoice?: (inv: Invoice) => void;
+  externalTrigger?: { kind: QuickActionKind; nonce: number } | null;
 }
 
 export const DashboardQuickActionsFab: React.FC<DashboardQuickActionsFabProps> = ({
   store,
   onPrintInvoice,
+  externalTrigger,
 }) => {
   const { state, actions, hasPermission } = store;
   const isAr = state.settings.isArabic;
@@ -201,6 +203,18 @@ export const DashboardQuickActionsFab: React.FC<DashboardQuickActionsFabProps> =
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [menuOpen, activeModal]);
+
+  useEffect(() => {
+    if (!externalTrigger) return;
+    const { kind } = externalTrigger;
+    if ((kind === 'invoice' && !canInvoice) || (kind === 'expense' && !canExpense) || (kind === 'journal' && !canJournal)) {
+      return;
+    }
+    setMenuOpen(false);
+    resetFormForKind(kind);
+    setActiveModal(kind);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalTrigger]);
 
   if (!canInvoice && !canExpense && !canJournal) {
     return null;
